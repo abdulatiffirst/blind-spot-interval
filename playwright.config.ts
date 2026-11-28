@@ -1,6 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= "/tmp/blindspot-browsers";
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,

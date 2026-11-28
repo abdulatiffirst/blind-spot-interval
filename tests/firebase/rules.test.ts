@@ -7,6 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
 import { readFile } from "node:fs/promises";
+import { demoFirestorePort } from "../../scripts/demo-firestore-port.ts";
 let env: RulesTestEnvironment;
 const uid = "rules-" + crypto.randomUUID();
 const learnerDocs = [
@@ -23,7 +24,7 @@ beforeAll(async () => {
     projectId: "demo-blind-spot-interval",
     firestore: {
       host: "127.0.0.1",
-      port: 8080,
+      port: demoFirestorePort,
       rules: await readFile("firestore.rules", "utf8"),
     },
   });

@@ -4,13 +4,17 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { demoFirestorePort } from "./demo-firestore-port.ts";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const args = process.argv.slice(2);
 const headless = args.includes("--headless");
+const testPort =
+  args[0] === "emulators:exec" && process.env.BLINDSPOT_TEST_FIRESTORE_PORT;
 if (headless) args.splice(args.indexOf("--headless"), 1);
-if (headless) {
+if (headless || testPort) {
   const config = JSON.parse(readFileSync("firebase.json", "utf8"));
-  config.emulators.ui.enabled = false;
+  if (headless) config.emulators.ui.enabled = false;
+  if (testPort) config.emulators.firestore.port = demoFirestorePort;
   writeFileSync(".firebase.headless.json", JSON.stringify(config));
   args.push("--config", ".firebase.headless.json");
 }
