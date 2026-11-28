@@ -4,7 +4,7 @@ import { translate } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
-import { Logo, Materials } from "../components";
+import { Logo, Materials } from "../public-content";
 
 export const ratingLabels = [
   "rating1",

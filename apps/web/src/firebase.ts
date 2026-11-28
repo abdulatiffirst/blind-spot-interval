@@ -10,11 +10,8 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
-export const usesFirebase = import.meta.env.VITE_BACKEND !== "legacy";
-export const usesEmulators =
-  import.meta.env.VITE_USE_FIREBASE_EMULATORS === "true" ||
-  (import.meta.env.DEV &&
-    import.meta.env.VITE_USE_FIREBASE_EMULATORS !== "false");
+import { usesFirebase, usesEmulators } from "./auth-mode";
+export { usesFirebase, usesEmulators } from "./auth-mode";
 let client: Auth | undefined;
 export function firebaseAuth() {
   if (client) return client;

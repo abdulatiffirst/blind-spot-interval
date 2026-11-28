@@ -40,6 +40,7 @@ it.skipIf(process.env.BLIND_SPOT_CONNECT_ENABLED !== "true")(
       expect(page.headers.get("content-type")).toMatch(/^text\/html\b/);
       expect(page.headers.get("x-frame-options")).toBe("DENY");
       expect(page.headers.get("permissions-policy")).toContain("camera=()");
+      expect(page.headers.get("cache-control")).toBe("no-cache");
       const html = await page.text();
       expect(html).toContain('<div id="root"></div>');
       const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/)![1];
@@ -47,8 +48,22 @@ it.skipIf(process.env.BLIND_SPOT_CONNECT_ENABLED !== "true")(
       expect(page.headers.get("content-security-policy-report-only")).toContain(
         "'sha256-" + hash + "'",
       );
+      if (path === "/") {
+        const assetUrl = html.match(
+          /<script type="module"[^>]+src="([^"]+)"/,
+        )?.[1];
+        expect(assetUrl).toMatch(/^\/assets\/.+-[^.]+\.js$/);
+        const asset = await fetch(origin + assetUrl);
+        expect(asset.status).toBe(200);
+        expect(asset.headers.get("cache-control")).toBe(
+          "public, max-age=31536000, immutable",
+        );
+        await asset.body?.cancel();
+      }
     }
-    expect((await fetch(origin + "/api/v1/me")).status).toBe(401);
+    const privateApi = await fetch(origin + "/api/v1/me");
+    expect(privateApi.status).toBe(401);
+    expect(privateApi.headers.get("cache-control")).toBe("no-store");
   },
 );
 

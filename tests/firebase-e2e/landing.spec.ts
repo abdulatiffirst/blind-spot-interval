@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test";
 
+test("renders the landing before Firebase Auth finishes loading", async ({
+  page,
+}) => {
+  let releaseAuth: () => void = () => {};
+  const waitForAuth = new Promise<void>((resolve) => {
+    releaseAuth = resolve;
+  });
+  await page.route(/\/src\/firebase\.ts(?:\?|$)/, async (route) => {
+    await waitForAuth;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }).first(),
+    ).toBeVisible();
+  } finally {
+    releaseAuth();
+  }
+});
+
 test("landing explains the product and fits a phone", async ({
   page,
   isMobile,
