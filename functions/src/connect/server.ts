@@ -353,7 +353,7 @@ export function toolsFor(p: Principal, settings: Config, trace?: WriteTrace) {
     }),
     ["reviews:read"],
     async (input) => ({
-      ...(await preview(p.uid, input, undefined, true)),
+      ...(await preview(p.uid, input)),
       duration: input.duration,
     }),
   );

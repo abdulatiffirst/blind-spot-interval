@@ -55,3 +55,23 @@ it("keeps a recovery review inside custom hours across the autumn clock change",
   });
   expect(result.start).toBe("2026-11-01T14:30:00.000Z");
 });
+
+it("keeps the second occurrence of a slot available after the autumn clock change", () => {
+  const result = schedule({
+    ...base,
+    now: new Date("2026-11-01T04:00:00Z"),
+    ideal: new Date("2026-11-01T06:07:00Z"),
+    preferences: {
+      ...defaults,
+      timezone: "America/New_York",
+      studyStart: "00:55",
+      studyEnd: "02:20",
+    },
+    busy: [
+      { start: "2026-11-01T04:55:00Z", end: "2026-11-01T05:20:00Z" },
+      { start: "2026-11-01T05:20:00Z", end: "2026-11-01T06:04:00Z" },
+      { start: "2026-11-01T05:40:00Z", end: "2026-11-01T05:45:00Z" },
+    ],
+  });
+  expect(result.start).toBe("2026-11-01T06:10:00.000Z");
+});

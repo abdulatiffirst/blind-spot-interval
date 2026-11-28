@@ -5,10 +5,18 @@ import { z } from "zod";
 import { auth, db, all, fail, collection, mutate } from "./store.ts";
 import * as domain from "./domain.ts";
 import * as calendar from "./calendar.ts";
-import { mountAccount, mountPublic } from "./connect/server.ts";
 import { clientAuthMethods, config, type Config } from "./connect/oauth.ts";
 declare const __BLIND_SPOT_COMMIT__: string | null;
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+const isPublicConnect = (path: string) =>
+  path === "/api/mcp" ||
+  path === "/api/mcp/" ||
+  ["/authorize", "/token", "/revoke", "/register"].includes(
+    path.replace(/\/$/, ""),
+  ) ||
+  path.startsWith("/.well-known/oauth-");
+const isAccountConnect = (path: string) =>
+  path === "/api/v1/connect" || path.startsWith("/api/v1/connect/");
 const cookie = (text: string | undefined, name: string) =>
   text
     ?.split(";")
@@ -30,6 +38,25 @@ export function createApp() {
       "Blind Spot Connect disabled because its configuration is invalid",
     );
   }
+  const settings = connect;
+  let connectRoutes: Promise<express.Express> | undefined;
+  const forwardConnect: express.RequestHandler = safe(
+    async (req, res, next) => {
+      connectRoutes ??= import("./connect/server.ts")
+        .then(({ mountAccount, mountPublic }) => {
+          const routes = express();
+          routes.disable("x-powered-by");
+          mountPublic(routes, settings);
+          mountAccount(routes, settings);
+          return routes;
+        })
+        .catch((error) => {
+          connectRoutes = undefined;
+          throw error;
+        });
+      (await connectRoutes)(req, res, next);
+    },
+  );
   app.disable("x-powered-by");
   if (connect) {
     app.post("/register", (req, res, next) => {
@@ -56,11 +83,8 @@ export function createApp() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     const origin = req.headers.origin;
-    const connectRequest =
-      req.path === "/api/mcp" ||
-      req.path.startsWith("/api/v1/connect/") ||
-      ["/authorize", "/token", "/revoke", "/register"].includes(req.path) ||
-      req.path.startsWith("/.well-known/oauth-");
+    const path = req.path.toLowerCase();
+    const connectRequest = isPublicConnect(path) || isAccountConnect(path);
     const firstParty = connectRequest ? connect?.origin : undefined;
     if (origin && origin !== (firstParty ?? calendar.origin()))
       return res.status(403).json({ error: "Origin not allowed" });
@@ -92,7 +116,12 @@ export function createApp() {
       });
     next();
   });
-  mountPublic(app, connect);
+  if (connect)
+    app.use((req, res, next) =>
+      isPublicConnect(req.path.toLowerCase())
+        ? forwardConnect(req, res, next)
+        : next(),
+    );
   app.get(
     "/health",
     safe(async (_req, res) => {
@@ -175,7 +204,11 @@ export function createApp() {
       }
     }),
   );
-  mountAccount(app, connect);
+  app.use((req, res, next) =>
+    isAccountConnect(req.path.toLowerCase())
+      ? forwardConnect(req, res, next)
+      : next(),
+  );
   app.get(
     "/api/v1/me",
     safe(async (req, res) => {

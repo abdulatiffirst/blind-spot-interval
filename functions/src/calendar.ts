@@ -21,13 +21,12 @@ import {
   prepareOutbound,
 } from "./calendar-queue.ts";
 import { encrypt, decrypt, random, hash } from "../../apps/api/src/security.ts";
+import { emulator } from "./environment.ts";
+export { emulator } from "./environment.ts";
 export const scopes = [
   "https://www.googleapis.com/auth/calendar.app.created",
   "https://www.googleapis.com/auth/calendar.events.freebusy",
 ];
-export const emulator = () =>
-  process.env.FUNCTIONS_EMULATOR === "true" ||
-  (process.env.GCLOUD_PROJECT ?? "").startsWith("demo-");
 export const origin = () =>
   process.env.APP_ORIGIN ??
   (emulator()
@@ -231,6 +230,14 @@ export class CalendarSync {
   ) {
     const c = await this.connection();
     if (!c) fail(409, "Calendar is disconnected");
+    return this.requestConnected(c, path, options);
+  }
+
+  private async requestConnected(
+    c: FirebaseFirestore.DocumentData,
+    path: string,
+    options: Parameters<CalendarSync["request"]>[1] = {},
+  ) {
     let tokens = decrypt(c.encrypted_tokens);
     if (tokens.expires_at < Date.now() + 60000) {
       const refreshed = await exchange(
@@ -741,27 +748,34 @@ export class CalendarSync {
     });
   }
   async availability(manual?: string, duration?: number) {
-    if (!(await this.connection())) return [];
-    return primaryAvailability(this.request.bind(this), manual, duration);
+    const connection = await this.connection();
+    if (!connection) return [];
+    return primaryAvailability(
+      (path, options) => this.requestConnected(connection, path, options),
+      manual,
+      duration,
+    );
   }
   async freeBusy(scheduleIds?: string[], queueChanges = false) {
     if (scheduleIds?.length === 0) return;
     if (!(await this.connection())) return;
     const isAutomatic = (s: FirebaseFirestore.DocumentData) =>
       s.status === "pending" && s.mode === "automatic";
-    const candidates = scheduleIds
-      ? [
-          ...(
-            await getByIds(this.uid, "reviewSchedules", scheduleIds)
-          ).values(),
-        ].some(isAutomatic)
-      : !(
-          await pendingSchedules(collection(this.uid, "reviewSchedules"))
-            .where("mode", "==", "automatic")
-            .limit(1)
-            .get()
-        ).empty;
-    if (!candidates) return;
+    const schedules = collection(this.uid, "reviewSchedules");
+    const targeted = scheduleIds
+      ? [...(await getByIds(this.uid, "reviewSchedules", scheduleIds)).values()]
+      : null;
+    if (
+      targeted
+        ? !targeted.some(isAutomatic)
+        : (
+            await pendingSchedules(schedules)
+              .where("mode", "==", "automatic")
+              .limit(1)
+              .get()
+          ).empty
+    )
+      return;
     const now = new Date();
     const external = await primaryAvailability(this.request.bind(this));
     const ids = scheduleIds ? new Set(scheduleIds) : null;
@@ -776,10 +790,11 @@ export class CalendarSync {
             Date.parse(b.end) > Date.parse(s.scheduled_at),
         ));
     // Avoid opening an owner transaction when primary availability changed no affected slots.
-    if (!external.length) {
-      const unscheduled = await pendingSchedules(
-        collection(this.uid, "reviewSchedules"),
-      )
+    // A later app mutation queues its own IDs. Inbound changes for this
+    // connection are serialized by the worker lease.
+    if (targeted && !targeted.some(needsPlacement)) return;
+    if (!targeted && !external.length) {
+      const unscheduled = await pendingSchedules(schedules)
         .where("scheduled_at", "==", null)
         .where("mode", "==", "automatic")
         .limit(1)
