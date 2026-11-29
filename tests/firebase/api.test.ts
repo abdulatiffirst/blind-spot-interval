@@ -94,6 +94,76 @@ afterAll(async () => {
   }
 });
 describe("Firebase Auth → Functions v2 → real Firestore emulator", () => {
+  it("saves a daily cap, moves existing overflow and serializes new bookings", async () => {
+    const owner = await googleUser();
+    users.push(owner);
+    expect((await request("/me", "GET", undefined, owner)).status).toBe(200);
+    const create = async (title: string) => {
+      const response = await request("/topics", "POST", { title }, owner);
+      expect(response.status).toBe(201);
+      return response.data;
+    };
+    const first = await create("First review");
+    const second = await create("Second review");
+    const date = (value: string) => value.slice(0, 10);
+    const dayAfter = (value: string, days: number) =>
+      date(new Date(Date.parse(value) + days * 86_400_000).toISOString());
+    const day = first.schedule.scheduled_at;
+    expect(date(second.schedule.scheduled_at)).toBe(date(day));
+    expect(
+      (
+        await request(
+          "/preferences",
+          "PATCH",
+          { ...defaults, maxReviewsPerDay: 1 },
+          owner,
+        )
+      ).data,
+    ).toMatchObject({ maxReviewsPerDay: 1 });
+    const firstSaved = await request(
+      "/topics/" + first.id,
+      "GET",
+      undefined,
+      owner,
+    );
+    const secondSaved = await request(
+      "/topics/" + second.id,
+      "GET",
+      undefined,
+      owner,
+    );
+    expect(firstSaved.data.schedule.scheduled_at).toBe(day);
+    expect(date(secondSaved.data.schedule.scheduled_at)).toBe(dayAfter(day, 1));
+    expect(secondSaved.data.schedule.ideal_due_at).toBe(
+      second.schedule.ideal_due_at,
+    );
+
+    const preview = await request("/schedule/preview", "GET", undefined, owner);
+    expect(date(preview.data.start)).toBe(dayAfter(day, 2));
+    const concurrent = await Promise.all([
+      create("Third review"),
+      create("Fourth review"),
+    ]);
+    expect(concurrent.map((t) => date(t.schedule.scheduled_at)).sort()).toEqual(
+      [dayAfter(day, 2), dayAfter(day, 3)],
+    );
+
+    const { maxReviewsPerDay: _cap, ...oldPreferences } = defaults;
+    expect(
+      (await request("/preferences", "PATCH", oldPreferences, owner)).data,
+    ).toMatchObject({ maxReviewsPerDay: 1 });
+    expect(
+      (
+        await request(
+          "/preferences",
+          "PATCH",
+          { ...defaults, maxReviewsPerDay: 1.5 },
+          owner,
+        )
+      ).status,
+    ).toBe(400);
+  });
+
   it("previews boundary overlaps in large libraries", async () => {
     const owner = await googleUser();
     users.push(owner);

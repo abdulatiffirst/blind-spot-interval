@@ -467,6 +467,14 @@ test("numeric fields support direct editing, validation and fractional retention
   await minutes.press("Tab");
   await expect(minutes).toHaveValue("5");
   await minutes.fill("180");
+  const dailyLimit = setup.getByRole("textbox", {
+    name: /Maximum number of reviews per day/,
+  });
+  await expect(dailyLimit).toHaveValue("0");
+  await dailyLimit.fill("1.5");
+  await submit.click();
+  await expect(dailyLimit).toHaveAttribute("aria-invalid", "true");
+  await dailyLimit.fill("3");
   await submit.click();
   await expect(page.getByRole("status")).toContainText("Preferences saved");
   await page
@@ -474,6 +482,7 @@ test("numeric fields support direct editing, validation and fractional retention
     .getByRole("link", { name: "Settings", exact: true })
     .click();
   await expect(page.getByLabel(/Default duration/)).toHaveValue("180");
+  await expect(dailyLimit).toHaveValue("3");
   await page.getByText("Advanced memory preferences", { exact: true }).click();
   const retention = page.getByLabel(/Importance 1 retention/);
   await expect(retention).toHaveAttribute("inputmode", "decimal");

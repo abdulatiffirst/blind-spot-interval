@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DateTime } from "luxon";
+import { maxDailyReviewLimit } from "./client.ts";
 export const rating = z.number().int().min(1).max(5);
 export const topicInput = z.object({
   title: z.string().trim().min(1).max(200),
@@ -44,6 +45,12 @@ export const preferencesInput = z
     duration: z.number().int().min(5).max(180),
     daysBefore: z.number().int().min(0).max(7),
     daysAfter: z.number().int().min(0).max(14),
+    maxReviewsPerDay: z
+      .number()
+      .int()
+      .min(0)
+      .max(maxDailyReviewLimit)
+      .optional(),
     retention: z.array(z.number().min(0.8).max(0.97)).length(5),
     onboarded: z.boolean().default(true),
     language: z.enum(["en", "ru"]).optional(),

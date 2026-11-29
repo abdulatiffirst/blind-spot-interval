@@ -1,4 +1,5 @@
 import { primaryAvailability } from "../../packages/calendar-scheduler/src/availability.ts";
+import { defaults } from "../../packages/shared/src/index.ts";
 import { Timestamp } from "firebase-admin/firestore";
 import {
   db,
@@ -14,6 +15,7 @@ import {
   fail,
 } from "./store.ts";
 import {
+  completedReviewsToday,
   digest,
   nextReviewSortKey,
   placement,
@@ -628,6 +630,7 @@ export class CalendarSync {
                 end: new Date(
                   Date.parse(session.scheduled_at) + session.duration * 60000,
                 ).toISOString(),
+                external: true,
               },
             ]
           : [];
@@ -635,7 +638,7 @@ export class CalendarSync {
           rows,
           topic,
           new Date(session.ideal_due_at),
-          p as any,
+          { ...defaults, ...p },
           now,
           { exclude: scheduleId, recovery: session.recovery, external },
         );
@@ -823,7 +826,7 @@ export class CalendarSync {
         .filter(needsPlacement)
         .sort((a, b) => a.ideal_due_at.localeCompare(b.ideal_due_at));
       if (!affected.length) return;
-      const [p, topics, outbound, connection] = await Promise.all([
+      const [pref, topics, outbound, connection] = await Promise.all([
         read("preferences", "default"),
         getByIds(
           this.uid,
@@ -837,6 +840,8 @@ export class CalendarSync {
       if (this.generation !== undefined)
         this.verifyGeneration(connection, this.generation);
       if (!connection.get("connected")) return;
+      const p = { ...defaults, ...pref };
+      const completedToday = await completedReviewsToday(rows, p, now);
       const changed: string[] = [];
       for (const s of affected) {
         const topic = topics.get(s.topic_id);
@@ -844,10 +849,10 @@ export class CalendarSync {
         const choice = placement(
           { ...topic, duration: s.duration },
           new Date(s.ideal_due_at),
-          p as any,
+          p,
           sessions,
           now,
-          { exclude: s.id, recovery: s.recovery, external },
+          { exclude: s.id, recovery: s.recovery, external, completedToday },
         );
         if (
           choice.scheduled_at === s.scheduled_at &&

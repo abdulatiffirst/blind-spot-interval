@@ -1,5 +1,7 @@
 import type { Preferences } from "./index.ts";
 
+export const maxDailyReviewLimit = 300;
+
 export const defaults: Preferences = {
   timezone: "UTC",
   studyStart: "09:00",
@@ -7,6 +9,7 @@ export const defaults: Preferences = {
   duration: 15,
   daysBefore: 1,
   daysAfter: 2,
+  maxReviewsPerDay: 0,
   retention: [0.85, 0.88, 0.9, 0.93, 0.95],
   onboarded: false,
 };
