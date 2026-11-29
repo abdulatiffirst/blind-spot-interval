@@ -255,6 +255,22 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "pushQueue",
+      "fieldPath": "nextAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
+      "collectionGroup": "pushQueue",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "pushDevices",
+      "fieldPath": "subscription",
+      "indexes": []
+    },
+    {
       "collectionGroup": "oauthStates",
       "fieldPath": "expiresAt",
       "ttl": true,

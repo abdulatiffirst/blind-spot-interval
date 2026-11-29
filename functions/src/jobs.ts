@@ -204,13 +204,17 @@ export async function reconcile() {
 }
 
 export async function runScheduledMaintenance() {
-  const [calendar, deletion] = await Promise.allSettled([
+  const [calendar, deletion, push] = await Promise.allSettled([
     reconcile(),
     processDeletions(),
+    process.env.WEB_PUSH_VAPID
+      ? import("./push.ts").then(({ deliverPush }) => deliverPush())
+      : undefined,
   ]);
   const failed = [
     ...(calendar.status === "rejected" ? ["Calendar reconciliation"] : []),
     ...(deletion.status === "rejected" ? ["account deletion"] : []),
+    ...(push.status === "rejected" ? ["review notifications"] : []),
   ];
   if (failed.length)
     throw new Error("Scheduled maintenance failed for " + failed.join(" and "));

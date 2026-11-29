@@ -94,6 +94,26 @@ afterAll(async () => {
   }
 });
 describe("Firebase Auth → Functions v2 → real Firestore emulator", () => {
+  it("protects notification settings and returns validation errors through the API", async () => {
+    const device = "/notifications/" + crypto.randomUUID();
+    expect((await fetch(base + device)).status).toBe(401);
+    const status = await request(device);
+    expect(status.status).toBe(200);
+    expect(status.data).toMatchObject({
+      enabled: false,
+      endpoint: null,
+      publicKey: null,
+    });
+    expect((await request("/notifications/invalid")).status).toBe(400);
+    expect(
+      (
+        await request("/notification-preferences", "PATCH", {
+          summaryTime: "25:00",
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   it("saves a daily cap, moves existing overflow and serializes new bookings", async () => {
     const owner = await googleUser();
     users.push(owner);
