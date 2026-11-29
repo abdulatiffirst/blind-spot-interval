@@ -76,17 +76,8 @@ jobs:
             --only hosting
       - name: Verify deployed Hosting and API revisions
         run: |
-          curl --fail --silent --show-error --retry 4 \
-            "https://$FIREBASE_PROJECT_ID.web.app/build-info.json" |
-            node -e '
-              let data = "";
-              process.stdin.on("data", chunk => { data += chunk });
-              process.stdin.on("end", () => {
-                const build = JSON.parse(data);
-                if (build.commit !== process.env.GITHUB_SHA) process.exitCode = 1;
-                else console.log(build.commit);
-              });
-            '
+          node scripts/verify-firebase-hosting.mjs \
+            "https://$FIREBASE_PROJECT_ID.web.app" "$GITHUB_SHA"
           curl --fail --silent --show-error --retry 4 \
             "https://europe-west1-$FIREBASE_PROJECT_ID.cloudfunctions.net/api/health" |
             node -e '

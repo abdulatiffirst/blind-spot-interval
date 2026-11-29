@@ -61,7 +61,11 @@
         }
       },
       {
-        "source": "!/assets{,/**}",
+        "source": "/{privacy,terms,support}{,/}",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/connect/{authorize,confirm}",
         "destination": "/index.html"
       }
     ],

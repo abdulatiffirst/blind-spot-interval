@@ -34,7 +34,14 @@ it.skipIf(process.env.BLIND_SPOT_CONNECT_ENABLED !== "true")(
     ).toEqual(pages.map((path) => production + path));
     expect(xml).not.toMatch(/<!doctype html/i);
 
-    for (const path of [...pages, "/?section=Settings", "/connect/authorize"]) {
+    for (const path of [
+      ...pages,
+      "/privacy/",
+      "/?section=Settings",
+      "/?review=existing-topic",
+      "/connect/authorize",
+      "/connect/confirm",
+    ]) {
       const page = await fetch(origin + path);
       expect(page.status).toBe(200);
       expect(page.headers.get("content-type")).toMatch(/^text\/html\b/);
@@ -65,12 +72,20 @@ it.skipIf(process.env.BLIND_SPOT_CONNECT_ENABLED !== "true")(
     expect(privateApi.status).toBe(401);
     expect(privateApi.headers.get("cache-control")).toBe("no-store");
 
-    const missingAsset = await fetch(origin + "/assets/missing-00000000.js");
-    expect(missingAsset.status).toBe(404);
-    expect(missingAsset.headers.get("cache-control") ?? "").not.toContain(
-      "immutable",
-    );
-    expect(await missingAsset.text()).not.toContain('<div id="root"></div>');
+    for (const path of [
+      "/assets/missing-00000000.js",
+      "/assets/missing-00000000.css",
+      "/assets/nested/missing-00000000.woff2",
+      "/unknown-page",
+      "/connect/unknown",
+    ]) {
+      const missing = await fetch(origin + path);
+      expect(missing.status, path).toBe(404);
+      expect(missing.headers.get("cache-control") ?? "").not.toContain(
+        "immutable",
+      );
+      expect(await missing.text()).not.toContain('<div id="root"></div>');
+    }
   },
 );
 
