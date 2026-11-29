@@ -13,6 +13,12 @@ import { ConnectLoading } from "./connect-ui";
 import { connectFlow, usesFirebase } from "./auth-mode";
 import type { User } from "firebase/auth";
 import { connectCalendar } from "./api";
+import { InstallApp, OfflineNotice, standalone } from "./pwa";
+const NotificationSettings = lazy(() =>
+  import("./NotificationSettings").then((module) => ({
+    default: module.NotificationSettings,
+  })),
+);
 import {
   Archive,
   ArrowRight,
@@ -552,6 +558,8 @@ function App({ auth, theme }: WorkspaceProps) {
   }
   function signOut() {
     return action(async () => {
+      if (usesFirebase && user && localStorage.getItem("blind-spot-push-owner"))
+        await (await import("./push-client")).clearDevicePush(user.id);
       await api("/auth/logout", "POST");
       cache.removeQueries({ queryKey: accountKey });
       if (!usesFirebase && !lifetime.current?.aborted) setProfile(null);
@@ -750,6 +758,7 @@ function App({ auth, theme }: WorkspaceProps) {
               section === "Settings" ? "content settings-content" : "content"
             }
           >
+            <OfflineNotice />
             {error && (
               <div className="banner error" role="alert">
                 {systemMessage(error)}
@@ -821,6 +830,14 @@ function App({ auth, theme }: WorkspaceProps) {
               ) : (
                 <Skeleton section={section} />
               ))}
+            {dashboard &&
+              section === "Today" &&
+              usesFirebase &&
+              standalone() && (
+                <Suspense fallback={null}>
+                  <NotificationSettings uid={user.id} onboarding />
+                </Suspense>
+              )}
             {dashboard && section === "Today" && (
               <TodayView
                 upcoming={upcoming}
@@ -913,6 +930,12 @@ function App({ auth, theme }: WorkspaceProps) {
                     />
                   </Suspense>
                   <div className="settings-secondary">
+                    <InstallApp settings />
+                    {usesFirebase && (
+                      <Suspense fallback={null}>
+                        <NotificationSettings uid={user.id} />
+                      </Suspense>
+                    )}
                     <div className="settings-card">
                       <h2>{translate("googleCalendar")}</h2>
                       <p>

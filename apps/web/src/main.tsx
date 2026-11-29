@@ -12,6 +12,7 @@ import { legalPath } from "./legal";
 import { useFirebaseSession } from "./useFirebaseSession";
 import { useTheme } from "./useTheme";
 import { SignIn } from "./views/SignIn";
+import { standalone, startAppWorker } from "./pwa";
 
 const Workspace = lazy(() => import("./Workspace"));
 const LegalPage = lazy(() => import("./views/Legal"));
@@ -67,6 +68,31 @@ function Entry() {
     if (hasIdentity) setOpenedWorkspace(true);
   }, [hasIdentity]);
   useEffect(() => {
+    if (
+      auth.identity === undefined ||
+      !localStorage.getItem("blind-spot-push-owner")
+    )
+      return;
+    const sync = () => {
+      void import("./push-client")
+        .then(({ clearDevicePush, syncDevicePush }) =>
+          auth.identity ? syncDevicePush(auth.identity.uid) : clearDevicePush(),
+        )
+        .catch(() => {});
+    };
+    sync();
+    window.addEventListener("online", sync);
+    const permissionChanged = () => {
+      if ("Notification" in window && Notification.permission !== "granted")
+        sync();
+    };
+    window.addEventListener("focus", permissionChanged);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("focus", permissionChanged);
+    };
+  }, [auth.identity]);
+  useEffect(() => {
     document.documentElement.lang = language;
     document.title = translate("pageTitle");
     document
@@ -79,6 +105,8 @@ function Entry() {
         <Workspace auth={auth} theme={theme} />
       </Suspense>
     );
+  if (standalone() && auth.identity === undefined && !auth.error)
+    return <Loading />;
   return (
     <SignIn
       theme={theme}
@@ -91,6 +119,7 @@ function Entry() {
 }
 
 const publicPath = legalPath(location.pathname);
+startAppWorker();
 const root = createRoot(document.getElementById("root")!);
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());
 root.render(

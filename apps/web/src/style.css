@@ -896,6 +896,18 @@ input::placeholder {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.install-action {
+  margin-block: 0.5rem;
+}
+.install-action li svg {
+  display: inline;
+}
+.notification-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.65rem;
+}
 .settings-card .form-columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-width: 100%;
@@ -1250,10 +1262,10 @@ form.settings-card .form-actions {
   }
   .shell > aside {
     width: 100%;
-    height: 65px;
+    height: calc(65px + env(safe-area-inset-bottom));
     bottom: 0;
     top: auto;
-    padding: 4px 10px;
+    padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
     border-right: 0;
     border-top: 1px solid var(--border);
     flex-direction: row;
@@ -1287,11 +1299,11 @@ form.settings-card .form-actions {
   }
   .main-wrap {
     margin: 0;
-    padding-bottom: 65px;
+    padding-bottom: calc(65px + env(safe-area-inset-bottom));
   }
   .topbar {
-    height: 60px;
-    padding: 0 20px;
+    height: calc(60px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 20px 0;
     font-size: 12px;
   }
   .today-date {

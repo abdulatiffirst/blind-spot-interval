@@ -43,6 +43,15 @@
       ]
     },
     {
+      "collectionGroup": "reviewSchedules",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "scheduled_at", "order": "ASCENDING" },
+        { "fieldPath": "duration", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "reviewHistory",
       "queryScope": "COLLECTION",
       "fields": [
@@ -254,6 +263,22 @@
     }
   ],
   "fieldOverrides": [
+    {
+      "collectionGroup": "pushQueue",
+      "fieldPath": "nextAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
+      "collectionGroup": "pushQueue",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "pushDevices",
+      "fieldPath": "subscription",
+      "indexes": []
+    },
     {
       "collectionGroup": "oauthStates",
       "fieldPath": "expiresAt",

@@ -1,4 +1,5 @@
 import { requestDeletion } from "./account-deletion.ts";
+import { mountPush, syncPushTimezone } from "./push.ts";
 import { previewInput } from "../../packages/shared/src/index.ts";
 import express from "express";
 import { z } from "zod";
@@ -209,6 +210,7 @@ export function createApp() {
       ? forwardConnect(req, res, next)
       : next(),
   );
+  mountPush(app, safe);
   app.get(
     "/api/v1/me",
     safe(async (req, res) => {
@@ -248,9 +250,17 @@ export function createApp() {
   );
   app.patch(
     "/api/v1/preferences",
-    safe(async (req, res) =>
-      res.json(await domain.savePreferences(res.locals.uid, req.body)),
-    ),
+    safe(async (req, res) => {
+      const prior = process.env.WEB_PUSH_VAPID
+        ? await domain.preferences(res.locals.uid)
+        : null;
+      const saved = await domain.savePreferences(res.locals.uid, req.body);
+      if (prior && prior.timezone !== saved.timezone)
+        await syncPushTimezone(res.locals.uid).catch(() =>
+          console.warn("Notification timezone refresh failed"),
+        );
+      res.json(saved);
+    }),
   );
   app.get(
     "/api/v1/topics",
