@@ -13,7 +13,9 @@ import { ConnectLoading } from "./connect-ui";
 import { connectFlow, usesFirebase } from "./auth-mode";
 import type { User } from "firebase/auth";
 import { connectCalendar } from "./api";
-import { InstallApp, OfflineNotice, standalone } from "./pwa";
+import { InstallApp, OfflineNotice, standalone, useOnline } from "./pwa";
+import { dueReviews, iconBadge, mobileRoute, useReviewClock } from "./mobile";
+import { clearTopicDraft, discardForeignDraft } from "./topic-draft";
 const NotificationSettings = lazy(() =>
   import("./NotificationSettings").then((module) => ({
     default: module.NotificationSettings,
@@ -109,6 +111,17 @@ const SettingsForm = lazy(() =>
 const TopicEditor = lazy(() =>
   import("./forms").then(({ TopicEditor }) => ({ default: TopicEditor })),
 );
+const ShareLink = lazy(() =>
+  import("./DeviceActions").then(({ ShareLink }) => ({ default: ShareLink })),
+);
+const AppUpdate = lazy(() =>
+  import("./AppUpdate").then(({ AppUpdate }) => ({ default: AppUpdate })),
+);
+const ReviewWakeLock = lazy(() =>
+  import("./DeviceActions").then(({ ReviewWakeLock }) => ({
+    default: ReviewWakeLock,
+  })),
+);
 const Reschedule = lazy(() =>
   import("./forms").then(({ Reschedule }) => ({ default: Reschedule })),
 );
@@ -179,20 +192,47 @@ function App({ auth, theme }: WorkspaceProps) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState<Notice>("");
   const user = profile?.identity === identity ? profile?.user : null;
+  const online = useOnline();
   const lifetime = useRef<AbortSignal>(null);
   const session = useRef<AbortSignal>(null);
   const latestTopicRequest = useRef(0);
-  const [section, setSection] = useState(
-    new URLSearchParams(location.search).get("section") ?? "Today",
-  );
+  const [section, setSection] = useState(() => mobileRoute().section);
+  const [routeRevision, setRouteRevision] = useState(0);
+  const scrollPositions = useRef(new Map<string, number>());
+  const activeSection = useRef(section);
+  const handledRoute = useRef("");
   useEffect(() => {
-    const restore = () =>
-      setSection(
-        new URLSearchParams(location.search).get("section") ?? "Today",
-      );
+    const prior = window.history.scrollRestoration;
+    if (matchMedia("(max-width: 768px)").matches)
+      window.history.scrollRestoration = "manual";
+    const restore = () => {
+      scrollPositions.current.set(activeSection.current, window.scrollY);
+      const route = mobileRoute();
+      setSection(route.section);
+      if (!route.review) setReview(null);
+      if (!route.topic) setDetail(null);
+      setRouteRevision((revision) => revision + 1);
+    };
     window.addEventListener("popstate", restore);
-    return () => window.removeEventListener("popstate", restore);
+    return () => {
+      window.history.scrollRestoration = prior;
+      window.removeEventListener("popstate", restore);
+    };
   }, []);
+  useEffect(() => {
+    activeSection.current = section;
+    if (!matchMedia("(max-width: 768px)").matches) return;
+    const frame = requestAnimationFrame(() =>
+      window.scrollTo(0, scrollPositions.current.get(section) ?? 0),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [section]);
+  function goToSection(next: string) {
+    if (section === next) return;
+    scrollPositions.current.set(section, window.scrollY);
+    window.history.pushState(null, "", "?section=" + next);
+    setSection(next);
+  }
   function navigateSection(
     event: React.MouseEvent<HTMLAnchorElement>,
     next: string,
@@ -206,9 +246,7 @@ function App({ auth, theme }: WorkspaceProps) {
     )
       return;
     event.preventDefault();
-    if (section !== next)
-      window.history.pushState(null, "", event.currentTarget.href);
-    setSection(next);
+    goToSection(next);
   }
   const [query, setQuery] = useState(""),
     [tag, setTag] = useState(""),
@@ -227,6 +265,7 @@ function App({ auth, theme }: WorkspaceProps) {
     [correct, setCorrect] = useState<HistoryEntry | null>(null);
   const [calendarMode, setCalendarMode] = useState("week"),
     [anchor, setAnchor] = useState<DateTime | null>(null);
+  const saving = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller.signal;
@@ -235,6 +274,9 @@ function App({ auth, theme }: WorkspaceProps) {
 
   useEffect(() => {
     if (usesFirebase && identity === undefined) return;
+    if (usesFirebase && identity === null) clearTopicDraft();
+    if (identity) discardForeignDraft(identity.uid);
+    iconBadge(0);
     setProfile(null);
     setSavingLanguage(false);
     cache.removeQueries({ queryKey: ["account"] });
@@ -243,7 +285,10 @@ function App({ auth, theme }: WorkspaceProps) {
     setArchived(false);
     setSort("date");
     setAnchor(null);
-    setSection(new URLSearchParams(location.search).get("section") ?? "Today");
+    setSection(mobileRoute().section);
+    handledRoute.current = "";
+    scrollPositions.current.clear();
+    saving.current = false;
     setBusy(false);
     setCreatedTopic(null);
     setNotice("");
@@ -361,6 +406,19 @@ function App({ auth, theme }: WorkspaceProps) {
   });
   const dashboard = overview.data;
   const prefs = dashboard?.prefs ?? defaults;
+  const midnight = dashboard
+    ? DateTime.now()
+        .setZone(prefs.timezone)
+        .plus({ days: 1 })
+        .startOf("day")
+        .toMillis()
+    : Infinity;
+  const clock = useReviewClock(dashboard?.today, overview.refetch, midnight);
+  const due = dueReviews(dashboard?.today ?? [], clock);
+  useEffect(() => {
+    if (standalone() && user && overview.isSuccess && online)
+      iconBadge(due.length);
+  }, [due.length, online, overview.dataUpdatedAt, overview.isSuccess, user]);
   const calendar = dashboard?.calendar ?? { connected: false };
   const progress = dashboard?.completed ?? 0;
   const calendarReviews = useQuery({
@@ -423,28 +481,53 @@ function App({ auth, theme }: WorkspaceProps) {
   });
   const history = topicHistory.data?.pages.flatMap((page) => page.items) ?? [];
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const id = params.get("review");
-    const scheduleId = params.get("schedule") || null;
-    if (!user || !id || connectFlow) return;
+    const route = mobileRoute();
+    if (!user || !dashboard || connectFlow) return;
+    const key = user.id + ":" + routeRevision + ":" + location.search;
+    if (handledRoute.current === key) return;
+    handledRoute.current = key;
+    if (route.action === "add" || route.action === "next") {
+      const url = new URL(location.href);
+      url.searchParams.delete("action");
+      window.history.replaceState(window.history.state, "", url);
+      if (route.action === "add") setEditor("new");
+      else {
+        const next = dueReviews(dashboard?.today ?? [], Date.now())[0];
+        if (next) void openTopic(next.topic_id, next.id);
+      }
+      return;
+    }
+    const id = route.review ?? route.topic;
+    if (!id || !/^[\w-]{1,128}$/.test(id)) return;
     const sequence = ++latestTopicRequest.current;
     const controller = new AbortController();
     const { signal } = controller;
-    api("/topics/" + encodeURIComponent(id), "GET", undefined, {
-      signal,
-    })
+    const queryKey = [...accountKey, "topic", id];
+    cache
+      .fetchQuery({
+        queryKey,
+        queryFn: () =>
+          api("/topics/" + encodeURIComponent(id), "GET", undefined, {
+            signal,
+          }),
+      })
       .then((topic: Topic) => {
-        if (!signal.aborted && sequence === latestTopicRequest.current)
-          showReview(topic, scheduleId);
+        if (signal.aborted || sequence !== latestTopicRequest.current) return;
+        if (route.review) showReview(topic, route.schedule, false);
+        else setDetail(topic);
       })
       .catch((e) => {
         if (!signal.aborted && sequence === latestTopicRequest.current)
           setError(e.message);
       });
     return () => controller.abort();
-  }, [user]);
+  }, [user, routeRevision, !!dashboard]);
 
-  function showReview(topic: Topic, expectedScheduleId?: string | null) {
+  function showReview(
+    topic: Topic,
+    expectedScheduleId?: string | null,
+    push = true,
+  ) {
     const schedule =
       topic.status === "active" &&
       (!expectedScheduleId || topic.schedule?.id === expectedScheduleId)
@@ -455,16 +538,31 @@ function App({ auth, theme }: WorkspaceProps) {
     const scheduleId = expectedScheduleId ?? schedule?.id;
     if (scheduleId) url.searchParams.set("schedule", scheduleId);
     else url.searchParams.delete("schedule");
-    window.history.replaceState(window.history.state, "", url);
+    if (push && !mobileRoute().review)
+      window.history.pushState({ blindSpotReview: true }, "", url);
+    else window.history.replaceState(window.history.state, "", url);
     setReview({ ...topic, schedule });
   }
 
   function closeReview() {
+    setReview(null);
+    if (window.history.state?.blindSpotReview) {
+      window.history.back();
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.delete("review");
     url.searchParams.delete("schedule");
     window.history.replaceState(window.history.state, "", url);
-    setReview(null);
+  }
+
+  function closeTopicDetails() {
+    const url = new URL(location.href);
+    if (url.searchParams.has("topic")) {
+      url.searchParams.delete("topic");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    setDetail(null);
   }
 
   async function signIn() {
@@ -474,6 +572,12 @@ function App({ auth, theme }: WorkspaceProps) {
     await auth.signIn();
   }
   async function action(fn: () => Promise<any>, message: string) {
+    if (saving.current) return;
+    if (!navigator.onLine && message !== "signedOut") {
+      setError("offlineWorkspace");
+      return;
+    }
+    saving.current = true;
     const signal = session.current;
     setBusy(true);
     setCreatedTopic(null);
@@ -533,7 +637,10 @@ function App({ auth, theme }: WorkspaceProps) {
         if (e.status === 409) setPreviewRevision((n) => n + 1);
       }
     } finally {
-      if (!signal?.aborted) setBusy(false);
+      if (!signal?.aborted) {
+        saving.current = false;
+        setBusy(false);
+      }
     }
   }
   function createTopic(
@@ -547,6 +654,7 @@ function App({ auth, theme }: WorkspaceProps) {
         signal: signal ?? undefined,
       });
       if (signal?.aborted) return;
+      clearTopicDraft();
       setCreatedTopic(topic);
       setEditor(null);
       setInitialTitle("");
@@ -561,6 +669,8 @@ function App({ auth, theme }: WorkspaceProps) {
       if (usesFirebase && user && localStorage.getItem("blind-spot-push-owner"))
         await (await import("./push-client")).clearDevicePush(user.id);
       await api("/auth/logout", "POST");
+      clearTopicDraft();
+      iconBadge(0);
       cache.removeQueries({ queryKey: accountKey });
       if (!usesFirebase && !lifetime.current?.aborted) setProfile(null);
       return { signedOut: true };
@@ -571,12 +681,16 @@ function App({ auth, theme }: WorkspaceProps) {
     const sequence = ++latestTopicRequest.current;
     const path = "/topics/" + encodeURIComponent(id);
     try {
-      const topic: Topic = await cache.fetchQuery({
-        queryKey: [...accountKey, "topic", id],
-        queryFn: ({ signal }) =>
-          api(path, "GET", undefined, readOptions(signal)),
-        staleTime: 0,
-      });
+      const queryKey = [...accountKey, "topic", id];
+      const topic = !navigator.onLine
+        ? cache.getQueryData<Topic>(queryKey)
+        : await cache.fetchQuery<Topic>({
+            queryKey,
+            queryFn: ({ signal }) =>
+              api(path, "GET", undefined, readOptions(signal)),
+            staleTime: 0,
+          });
+      if (!topic) throw new Error("offlineTopicUnavailable");
       if (signal?.aborted || sequence !== latestTopicRequest.current) return;
       if (reviewScheduleId) {
         showReview(topic, reviewScheduleId);
@@ -691,8 +805,16 @@ function App({ auth, theme }: WorkspaceProps) {
               >
                 <Icon size={20} />
                 {translate(sectionLabels[label])}
-                {label === "Today" && today.length > 0 && (
-                  <span className="nav-count">{today.length}</span>
+                {label === "Today" && due.length > 0 && (
+                  <span
+                    className="nav-count"
+                    title={translate("actionableReviews", {
+                      count: due.length,
+                    })}
+                    aria-hidden="true"
+                  >
+                    {due.length}
+                  </span>
                 )}
               </a>
             ))}
@@ -758,7 +880,17 @@ function App({ auth, theme }: WorkspaceProps) {
               section === "Settings" ? "content settings-content" : "content"
             }
           >
-            <OfflineNotice />
+            <OfflineNotice
+              online={online}
+              updated={
+                overview.dataUpdatedAt
+                  ? date(
+                      new Date(overview.dataUpdatedAt).toISOString(),
+                      prefs.timezone,
+                    )
+                  : undefined
+              }
+            />
             {error && (
               <div className="banner error" role="alert">
                 {systemMessage(error)}
@@ -853,7 +985,7 @@ function App({ auth, theme }: WorkspaceProps) {
                 progress={progress}
                 openTopic={openTopic}
                 setEditor={setEditor}
-                setSection={setSection}
+                setSection={goToSection}
               />
             )}
             {dashboard && section === "Topics" && (
@@ -931,6 +1063,15 @@ function App({ auth, theme }: WorkspaceProps) {
                   </Suspense>
                   <div className="settings-secondary">
                     <InstallApp settings />
+                    <Suspense fallback={null}>
+                      <AppUpdate />
+                    </Suspense>
+                    <Suspense fallback={null}>
+                      <ShareLink
+                        url={location.origin + "/"}
+                        label={translate("shareApp")}
+                      />
+                    </Suspense>
                     {usesFirebase && (
                       <Suspense fallback={null}>
                         <NotificationSettings uid={user.id} />
@@ -1039,6 +1180,8 @@ function App({ auth, theme }: WorkspaceProps) {
           <Suspense fallback={<Skeleton section="Topics" compact />}>
             <TopicEditor
               initialTitle={initialTitle}
+              draftOwner={editor === "new" ? user.id : undefined}
+              online={online}
               revision={previewRevision}
               topic={editor === "new" ? null : editor}
               prefs={prefs}
@@ -1064,7 +1207,7 @@ function App({ auth, theme }: WorkspaceProps) {
           <Dialog
             description={translate("topicDetails")}
             title={detail.title}
-            onClose={() => setDetail(null)}
+            onClose={closeTopicDetails}
           >
             <div className="tags">
               {detail.tags.map((t) => (
@@ -1100,7 +1243,15 @@ function App({ auth, theme }: WorkspaceProps) {
                 {systemMessage(detail.schedule.adjustment_reason)}
               </p>
             )}
-            <Materials items={detail.materials} />
+            <Materials items={detail.materials} shareLinks />
+            <Suspense fallback={null}>
+              <ShareLink
+                url={
+                  location.origin + "/?topic=" + encodeURIComponent(detail.id)
+                }
+                label={translate("shareTopicLink")}
+              />
+            </Suspense>
             <div className="inline wrap">
               <Button
                 className="primary"
@@ -1204,19 +1355,25 @@ function App({ auth, theme }: WorkspaceProps) {
                   aria-labelledby="review-materials-heading"
                   tabIndex={0}
                 >
-                  <Materials items={review.materials} />
+                  <Materials items={review.materials} shareLinks />
                 </div>
               </section>
             )}
             {review.schedule ? (
               <>
+                {!online && (
+                  <p role="status">{translate("offlineWorkspace")}</p>
+                )}
+                <Suspense fallback={null}>
+                  <ReviewWakeLock />
+                </Suspense>
                 <h3>{translate("rateRecall")}</h3>
                 <p className="muted">{translate("ratingSaves")}</p>
                 <div className="rating-options">
                   {ratingLabels.map((label, i) => (
                     <Button
                       key={label}
-                      disabled={busy}
+                      disabled={busy || !online}
                       onClick={() =>
                         action(async () => {
                           const signal = session.current;

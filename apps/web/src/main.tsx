@@ -68,6 +68,8 @@ function Entry() {
     if (hasIdentity) setOpenedWorkspace(true);
   }, [hasIdentity]);
   useEffect(() => {
+    if (auth.identity === null)
+      void navigator.clearAppBadge?.().catch(() => {});
     if (
       auth.identity === undefined ||
       !localStorage.getItem("blind-spot-push-owner")
@@ -94,6 +96,12 @@ function Entry() {
   }, [auth.identity]);
   useEffect(() => {
     document.documentElement.lang = language;
+    document
+      .querySelector('link[rel="manifest"]')
+      ?.setAttribute(
+        "href",
+        language === "ru" ? "/app.ru.webmanifest" : "/app.webmanifest",
+      );
     document.title = translate("pageTitle");
     document
       .querySelector('meta[name="description"]')

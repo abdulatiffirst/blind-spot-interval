@@ -4,6 +4,8 @@ import { appWorker, appleMobile, standalone } from "./pwa";
 const ownerKey = "blind-spot-push-owner";
 const deviceKey = "blind-spot-push-device";
 const bindingKey = "blind-spot-push-binding";
+const badgeSupported = () =>
+  standalone() && typeof navigator.setAppBadge === "function";
 export const pushSupported = () =>
   window.isSecureContext &&
   "Notification" in window &&
@@ -73,6 +75,7 @@ export async function enablePush(uid: string, publicKey: string) {
     await api(devicePath(), "PUT", {
       subscription: { endpoint, keys },
       binding,
+      badge: badgeSupported(),
     });
     await (
       await caches.open(bindingKey)
@@ -114,10 +117,14 @@ export async function syncDevicePush(uid: string) {
     const confirmed = await binding?.text();
     if (confirmed) {
       const { endpoint, keys } = subscription.toJSON();
-      if (device.endpoint !== endpoint)
+      if (
+        device.endpoint !== endpoint ||
+        Boolean(device.badge) !== badgeSupported()
+      )
         await api(devicePath(), "PUT", {
           subscription: { endpoint, keys },
           binding: confirmed,
+          badge: badgeSupported(),
         });
     }
   }

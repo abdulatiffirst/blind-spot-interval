@@ -223,6 +223,7 @@ type Payload = {
   path: string;
   tag: string;
   binding: string;
+  badgeCount?: number;
 };
 async function send(subscription: Subscription, data: Payload) {
   const config = vapid();
@@ -281,6 +282,7 @@ export function mountPush(
         preferences: settings.get("preferences") ?? pushDefaults,
         enabled: device.exists,
         endpoint: device.get("subscription.endpoint") ?? null,
+        badge: device.get("badge") === true,
       });
     }),
   );
@@ -288,8 +290,12 @@ export function mountPush(
     "/api/v1/notifications/:device",
     safe(async (req, res) => {
       if (!vapid()) fail(503, "Push notifications unavailable");
-      const { subscription, binding } = z
-        .strictObject({ subscription: subscriptionSchema, binding: z.uuid() })
+      const { subscription, binding, badge } = z
+        .strictObject({
+          subscription: subscriptionSchema,
+          binding: z.uuid(),
+          badge: z.boolean().default(false),
+        })
         .parse(req.body);
       const id = deviceId.parse(req.params.device);
       const uid = res.locals.uid;
@@ -302,7 +308,7 @@ export function mountPush(
         const count = settings.get("deviceCount") ?? 0;
         if (!device.exists && count >= 10) fail(409, "Device limit reached");
         const preferences = settings.get("preferences") ?? pushDefaults;
-        tx.set(device.ref, { subscription, binding });
+        tx.set(device.ref, { subscription, binding, badge });
         if (!device.exists) {
           tx.set(
             settings.ref,
@@ -554,6 +560,15 @@ async function dispatch(
   });
   if (!claim) return;
   const { row, pending, title, body, path } = claim;
+  const badgeCount = pending.some((device) => device.get("badge") === true)
+    ? await pendingSchedules(collection(uid, "reviewSchedules"))
+        .where("scheduled_at", ">", "")
+        .where("scheduled_at", "<=", new Date().toISOString())
+        .count()
+        .get()
+        .then((snapshot) => snapshot.data().count)
+        .catch(() => undefined)
+    : undefined;
   if (row.review) {
     const latest = await collection(uid, "reviewSchedules")
       .doc(row.review)
@@ -582,6 +597,9 @@ async function dispatch(
           path,
           tag: ref.id + "-" + row.dueAt,
           binding,
+          ...(fresh.get("badge") === true && badgeCount !== undefined
+            ? { badgeCount }
+            : {}),
         });
       } catch (error) {
         const status = statusCode(error);

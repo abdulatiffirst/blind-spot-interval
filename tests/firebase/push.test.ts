@@ -76,6 +76,7 @@ it("sends a reminder once per device and checks current reviews before sending",
       .doc(id)
       .set({
         binding: id,
+        badge: id === "device1",
         subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/" + id },
       });
   for (const id of ["ready", "completed", "rescheduled"]) {
@@ -102,6 +103,7 @@ it("sends a reminder once per device and checks current reviews before sending",
     expect.arrayContaining([
       expect.objectContaining({
         binding: "device1",
+        badgeCount: 1,
         path: "/?review=topic&schedule=ready",
         body: "A review is ready.",
       }),

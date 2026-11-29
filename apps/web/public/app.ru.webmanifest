@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "lang": "ru",
+  "name": "Blind Spot Interval",
+  "short_name": "Blind Spot",
+  "description": "Запоминайте изученное с помощью адаптивного расписания повторений.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#111322",
+  "background_color": "#111322",
+  "shortcuts": [
+    { "name": "Добавить тему", "url": "/?section=Topics&action=add" },
+    { "name": "Повторения на сегодня", "url": "/?section=Today" },
+    { "name": "Следующее повторение", "url": "/?section=Today&action=next" },
+    { "name": "Календарь", "url": "/?section=Calendar" }
+  ],
+  "icons": [
+    { "src": "/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -45,7 +45,7 @@ export function startAppWorker() {
   else window.addEventListener("load", register, { once: true });
 }
 
-export function OfflineNotice() {
+export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -56,16 +56,26 @@ export function OfflineNotice() {
       window.removeEventListener("offline", update);
     };
   }, []);
+  return online;
+}
+
+export function OfflineNotice({
+  online,
+  updated,
+}: {
+  online: boolean;
+  updated?: string;
+}) {
   return online ? null : (
     <p className="banner" role="status">
       {translate("offlineWorkspace")}
+      {updated && <> {translate("lastSynchronized", { date: updated })}</>}
     </p>
   );
 }
 
 export function InstallApp({ settings = false }: { settings?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [waiting, setWaiting] = useState(false);
   const [dismissed, setDismissed] = useState(
     () => localStorage.getItem("blind-spot-install-dismissed") === "true",
   );
@@ -75,37 +85,14 @@ export function InstallApp({ settings = false }: { settings?: boolean }) {
     window.addEventListener("blind-spot-install", change);
     return () => window.removeEventListener("blind-spot-install", change);
   }, []);
-  useEffect(() => {
-    if (!settings || import.meta.env.DEV || !("serviceWorker" in navigator))
-      return;
-    const controller = new AbortController();
-    void appWorker()
-      .then((worker) => {
-        if (controller.signal.aborted) return;
-        setWaiting(!!worker.waiting);
-        worker.addEventListener(
-          "updatefound",
-          () => {
-            worker.installing?.addEventListener(
-              "statechange",
-              () => {
-                setWaiting(!!worker.waiting);
-              },
-              { signal: controller.signal },
-            );
-          },
-          { signal: controller.signal },
-        );
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [settings]);
-  const hide = standalone() || installed || (!settings && dismissed);
-  if (hide)
-    return waiting ? <p role="status">{translate("appUpdate")}</p> : null;
+  if (standalone() || installed || (!settings && dismissed)) return null;
   const embedded = /FBAN|FBAV|Instagram|Line\/|MicroMessenger|; wv\)/i.test(
     navigator.userAgent,
   );
+  const macSafari =
+    !appleMobile() &&
+    /Macintosh.*Safari\//.test(navigator.userAgent) &&
+    !/Chrome|Chromium|Edg|Firefox/.test(navigator.userAgent);
   return (
     <div className="install-action">
       <button
@@ -134,6 +121,7 @@ export function InstallApp({ settings = false }: { settings?: boolean }) {
       </button>
       {open && (
         <div>
+          <p>{translate("installBenefit")}</p>
           {embedded ? (
             <p>{translate("installBrowser")}</p>
           ) : appleMobile() ? (
@@ -145,7 +133,7 @@ export function InstallApp({ settings = false }: { settings?: boolean }) {
               <li>{translate("installConfirm")}</li>
             </ol>
           ) : (
-            <p>{translate("installMenu")}</p>
+            <p>{translate(macSafari ? "installMac" : "installMenu")}</p>
           )}
           <button
             type="button"
@@ -160,7 +148,6 @@ export function InstallApp({ settings = false }: { settings?: boolean }) {
           </button>
         </div>
       )}
-      {waiting && <p role="status">{translate("appUpdate")}</p>}
     </div>
   );
 }

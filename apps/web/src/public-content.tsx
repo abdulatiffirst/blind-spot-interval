@@ -1,4 +1,9 @@
 import { materialParts } from "./material-links";
+import { lazy, Suspense } from "react";
+import { translate } from "./i18n";
+const ShareLink = lazy(() =>
+  import("./DeviceActions").then(({ ShareLink }) => ({ default: ShareLink })),
+);
 export function Logo() {
   return (
     <div className="logo">
@@ -15,7 +20,13 @@ export function Logo() {
     </div>
   );
 }
-export function Materials({ items = [] }: { items?: { text: string }[] }) {
+export function Materials({
+  items = [],
+  shareLinks = false,
+}: {
+  items?: { text: string }[];
+  shareLinks?: boolean;
+}) {
   if (!items.length) return null;
   return (
     <ul className="materials">
@@ -30,14 +41,20 @@ export function Materials({ items = [] }: { items?: { text: string }[] }) {
             typeof part === "string" ? (
               part
             ) : (
-              <a
-                key={j}
-                href={part.href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {part.text}
-              </a>
+              <span key={j}>
+                <a href={part.href} target="_blank" rel="noopener noreferrer">
+                  {part.text}
+                </a>
+                {shareLinks && (
+                  <Suspense fallback={null}>
+                    <ShareLink
+                      url={part.href}
+                      label={translate("shareResourceLink")}
+                      compact
+                    />
+                  </Suspense>
+                )}
+              </span>
             ),
           )}
         </li>
