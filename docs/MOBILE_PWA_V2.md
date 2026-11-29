@@ -40,13 +40,13 @@ Representative local Chromium medians across five samples per build, before and 
 
 | Metric                   | Desktop before → after | Mobile before → after |
 | ------------------------ | ---------------------: | --------------------: |
-| LCP                      |           168 → 220 ms |      1,420 → 1,520 ms |
-| Sign-in button usable    |           238 → 308 ms |      2,134 → 2,293 ms |
-| Theme-toggle interaction |             16 → 24 ms |            56 → 56 ms |
+| LCP                      |           168 → 244 ms |      1,420 → 1,468 ms |
+| Sign-in button usable    |           238 → 373 ms |      2,134 → 2,027 ms |
+| Theme-toggle interaction |             16 → 24 ms |            56 → 64 ms |
 | CLS                      |        0.0046 → 0.0046 |       0.0032 → 0.0032 |
 | Resource requests        |                13 → 13 |               14 → 14 |
-| Transferred JavaScript   |    127,256 → 128,419 B |   127,256 → 128,419 B |
-| JavaScript heap          |         4.46 → 4.46 MB |        4.54 → 4.56 MB |
+| Transferred JavaScript   |    127,256 → 128,332 B |   127,256 → 128,332 B |
+| JavaScript heap          |         4.46 → 4.48 MB |        4.54 → 4.55 MB |
 
 The startup budgets pass. Signed-out startup made zero application API requests in both runs. Theme toggle is a synthetic interaction. Field INP, mobile battery drain, production signed-in startup and physical screen-reader behavior remain unmeasured.
 

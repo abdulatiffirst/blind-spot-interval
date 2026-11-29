@@ -420,6 +420,10 @@ test("edit, archive, restore, keyboard dismissal and Firebase sign-out", async (
   await page.getByRole("button", { name: "Confirm restore" }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.getByRole("button", { name: "Add topic", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Add topic" });
+  await expect(
+    editor.getByRole("button", { name: "Close dialog" }),
+  ).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page
