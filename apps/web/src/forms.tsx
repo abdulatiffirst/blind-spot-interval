@@ -7,6 +7,11 @@ import { addWords } from "./form-options";
 import { ArrowRight, Check, GripVertical, Plus, Trash2 } from "lucide-react";
 import { DateTime } from "luxon";
 import { useEffect, useId, useRef, useState } from "react";
+import {
+  clearTopicDraft,
+  loadTopicDraft,
+  storeTopicDraft,
+} from "./topic-draft";
 import type { Preferences } from "../../../packages/shared/src/index";
 import { api } from "./api";
 import { relativeDay, fullDate } from "./date";
@@ -59,6 +64,8 @@ export function TopicEditor({
   tags,
   revision,
   initialTitle,
+  draftOwner,
+  online,
   onClose,
   onSave,
 }: {
@@ -68,6 +75,8 @@ export function TopicEditor({
   tags: string[];
   revision: number;
   initialTitle: string;
+  draftOwner?: string;
+  online: boolean;
   onClose: () => void;
   onSave: (v: Record<string, unknown>, key?: string) => void;
 }) {
@@ -88,21 +97,33 @@ export function TopicEditor({
       viewport.removeEventListener("scroll", resize);
     };
   }, []);
-  const [title, setTitle] = useState(topic?.title ?? initialTitle),
+  const [recovered] = useState(() =>
+    draftOwner ? loadTopicDraft(draftOwner) : undefined,
+  );
+  const submissionKey = useRef(recovered?.submissionKey ?? null);
+  const [restored, setRestored] = useState(!!recovered);
+  const [pasteError, setPasteError] = useState(false);
+  const [title, setTitle] = useState(
+      topic?.title ?? (initialTitle || recovered?.title || ""),
+    ),
     [knowledge, setKnowledge] = useState<number | null>(
-      topic?.initial_knowledge ?? null,
+      topic?.initial_knowledge ?? recovered?.knowledge ?? null,
     ),
     [importance, setImportance] = useState<number | null>(
-      topic?.importance ?? null,
+      topic?.importance ?? recovered?.importance ?? null,
     ),
-    [duration, setDuration] = useState(topic?.duration ?? prefs.duration),
-    [selectedTags, setTags] = useState<string[]>(topic?.tags ?? []),
-    [draft, setDraft] = useState(""),
+    [duration, setDuration] = useState(
+      topic?.duration ?? recovered?.duration ?? prefs.duration,
+    ),
+    [selectedTags, setTags] = useState<string[]>(
+      topic?.tags ?? recovered?.selectedTags ?? [],
+    ),
+    [draft, setDraft] = useState(recovered?.tagText ?? ""),
     [tagError, setTagError] = useState(""),
     [materials, setMaterials] = useState<string[]>(
-      topic?.materials.map((m) => m.text) ?? [""],
+      topic?.materials.map((m) => m.text) ?? recovered?.materials ?? [""],
     ),
-    [manual, setManual] = useState<string | null>(null),
+    [manual, setManual] = useState<string | null>(recovered?.manual ?? null),
     [validDuration, setValidDuration] = useState(true),
     [retry, setRetry] = useState(0);
   const local =
@@ -129,7 +150,60 @@ export function TopicEditor({
     key: string;
     preview: Preview | null;
   } | null>(null);
-  const ready = manualValid && validDuration;
+  const ready = online && manualValid && validDuration;
+  function preserveDraft() {
+    if (!draftOwner) return;
+    if (
+      !title.trim() &&
+      !selectedTags.length &&
+      !draft.trim() &&
+      !materials.some((material) => material.trim()) &&
+      knowledge === null &&
+      importance === null &&
+      duration === prefs.duration &&
+      !manual
+    ) {
+      clearTopicDraft();
+      return;
+    }
+    storeTopicDraft(draftOwner, {
+      title,
+      knowledge,
+      importance,
+      duration,
+      selectedTags,
+      tagText: draft,
+      materials,
+      manual,
+      ...(submissionKey.current
+        ? { submissionKey: submissionKey.current }
+        : {}),
+    });
+  }
+  useEffect(() => {
+    if (!draftOwner) return;
+    const timer = setTimeout(preserveDraft, 250);
+    window.addEventListener("pagehide", preserveDraft);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", preserveDraft);
+    };
+  }, [
+    draftOwner,
+    title,
+    knowledge,
+    importance,
+    duration,
+    selectedTags,
+    draft,
+    materials,
+    manual,
+    prefs.duration,
+  ]);
+  const close = () => {
+    preserveDraft();
+    onClose();
+  };
   const current = ready && result?.key === requestKey ? result : null;
   const preview = current?.preview;
   useEffect(() => {
@@ -153,7 +227,6 @@ export function TopicEditor({
       controller.abort();
     };
   }, [query, ready, requestKey, topic]);
-  const submissionKey = useRef<string | null>(null);
   function move(i: number, offset: number) {
     const copy = [...materials];
     [copy[i], copy[i + offset]] = [copy[i + offset], copy[i]];
@@ -163,13 +236,15 @@ export function TopicEditor({
     <Dialog
       title={topic ? translate("editYourTopic") : translate("addTopic")}
       description={topic ? translate("editSubtitle") : translate("addSubtitle")}
-      onClose={onClose}
+      onClose={close}
+      busy={busy}
     >
       <form
         ref={formRef}
         className="topic-editor"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!online || busy) return;
           const entered = addWords(selectedTags, draft);
           if (entered.error) {
             setTagError(entered.error);
@@ -177,6 +252,7 @@ export function TopicEditor({
           }
           if (!topic && !preview) return;
           submissionKey.current ??= crypto.randomUUID();
+          preserveDraft();
           onSave(
             {
               title,
@@ -197,6 +273,31 @@ export function TopicEditor({
         }}
       >
         <div className="editor-scroll">
+          {!online && <p role="status">{translate("offlineWorkspace")}</p>}
+          {restored && (
+            <div className="banner" role="status">
+              {translate("topicDraftRestored")}
+              <Button
+                type="button"
+                onClick={() => {
+                  clearTopicDraft();
+                  submissionKey.current = null;
+                  setTitle("");
+                  setKnowledge(null);
+                  setImportance(null);
+                  setDuration(prefs.duration);
+                  setTags([]);
+                  setDraft("");
+                  setTagError("");
+                  setMaterials([""]);
+                  setManual(null);
+                  setRestored(false);
+                }}
+              >
+                {translate("discardDraft")}
+              </Button>
+            </div>
+          )}
           <label>
             {translate("topicName")} <span className="required">*</span>
             <input
@@ -233,6 +334,34 @@ export function TopicEditor({
             suggestions={tags}
           />
           <label htmlFor="material-first">{translate("materials")}</label>
+          {materials.length < 100 &&
+            typeof navigator.clipboard?.readText === "function" && (
+              <Button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const text = (await navigator.clipboard.readText())
+                      .trim()
+                      .slice(0, 2000);
+                    if (text)
+                      setMaterials((items) => {
+                        const empty = items.findIndex((item) => !item.trim());
+                        return empty >= 0
+                          ? items.map((item, i) => (i === empty ? text : item))
+                          : [...items, text].slice(0, 100);
+                      });
+                    setPasteError(false);
+                  } catch {
+                    setPasteError(true);
+                  }
+                }}
+              >
+                {translate("pasteStudyMaterial")}
+              </Button>
+            )}
+          {pasteError && (
+            <p role="status">{translate("pasteStudyMaterialHelp")}</p>
+          )}
           <div className="material-editor">
             {materials.map((text, i) => (
               <div className="material-line" key={i}>
@@ -408,12 +537,12 @@ export function TopicEditor({
           )}
         </div>
         <div className="form-actions">
-          <Button type="button" onClick={onClose}>
+          <Button type="button" onClick={close} disabled={busy}>
             {translate("cancel")}
           </Button>
           <Button
             className="primary"
-            disabled={busy || !title.trim() || (!topic && !preview)}
+            disabled={busy || !online || !title.trim() || (!topic && !preview)}
           >
             {busy
               ? translate("saving")

@@ -20,6 +20,11 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "apply-update" && event.source?.type === "window")
+    event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (
@@ -48,6 +53,20 @@ self.addEventListener("push", (event) => {
         icon: "/app-192.png",
         data: { path: data.path, binding: data.binding },
       });
+      if (
+        Number.isSafeInteger(data.badgeCount) &&
+        data.badgeCount >= 0 &&
+        self.navigator.setAppBadge
+      ) {
+        const windows = await clients.matchAll({ type: "window" });
+        if (!windows.some((client) => client.visibilityState === "visible")) {
+          const current = await (
+            await caches.open(binding)
+          ).match("/push-binding");
+          if ((await current?.text()) === data.binding)
+            await self.navigator.setAppBadge(data.badgeCount).catch(() => {});
+        }
+      }
     })(),
   );
 });
@@ -60,6 +79,12 @@ self.addEventListener("notificationclick", (event) => {
       if ((await owner?.text()) !== event.notification.data.binding) return;
       const url = new URL(event.notification.data.path, self.location.origin);
       if (url.origin !== self.location.origin || url.pathname !== "/") return;
+      const windows = await clients.matchAll({ type: "window" });
+      const existing = windows.find((client) => client.url === url.href);
+      if (existing) {
+        await existing.focus();
+        return;
+      }
       await clients.openWindow(url.href);
     })(),
   );

@@ -831,6 +831,56 @@ input::placeholder {
 .review-materials-content .materials {
   margin: 8px 0 3px;
 }
+.share-action,
+.wake-action {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.materials .share-action {
+  margin-inline: 0.4rem;
+}
+@media (max-width: 760px) {
+  .shell > aside .nav-item {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .dialog,
+  .first-topic,
+  .settings-card {
+    overflow-wrap: anywhere;
+  }
+  .dialog input:not([type="checkbox"]):not([type="radio"]),
+  .dialog textarea,
+  .dialog select,
+  .first-topic input {
+    font-size: 16px;
+  }
+  .dialog .icon-button,
+  .dialog .share-action .button,
+  .dialog .wake-action .button {
+    min-height: 44px;
+  }
+  .review-dialog .rating-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .review-dialog .rating-options .button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+  }
+  .review-dialog .rating-options .button svg {
+    display: none;
+  }
+  .review-materials-content {
+    min-height: 4rem;
+    max-height: 44dvh;
+  }
+}
 .rating-options {
   display: flex;
   flex-direction: column;
@@ -1295,7 +1345,13 @@ form.settings-card .form-actions {
     height: 19px;
   }
   .nav-count {
-    display: none;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    font-size: 10px;
+  }
+  .shell > aside .nav-item {
+    position: relative;
   }
   .main-wrap {
     margin: 0;

@@ -71,7 +71,7 @@
     ],
     "headers": [
       {
-        "source": "/{sw.js,app.webmanifest,offline.html}",
+        "source": "/{sw.js,app.webmanifest,app.ru.webmanifest,offline.html}",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       },
       {

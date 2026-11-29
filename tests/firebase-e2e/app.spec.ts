@@ -54,6 +54,65 @@ test.afterEach(async () => {
     uid = "";
   }
 });
+
+test("mobile-v2 opens the topic shortcut and restores a tab draft after going offline", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await page.goto("/?section=Topics&action=add");
+  const dialog = page.getByRole("dialog");
+  const title = dialog.getByRole("textbox", { name: /Topic name/ });
+  await expect(title).toBeVisible();
+  await title.fill("Local draft about integrals");
+  const material = dialog.getByLabel("Material 1", { exact: true });
+  await material.fill("https://example.org/" + "x".repeat(150));
+  for (const width of [320, 360, 375, 390, 393, 414, 430, 768, 1050]) {
+    await page.setViewportSize({ width, height: 500 });
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
+    ).toBe(true);
+    await expect(
+      dialog.getByRole("button", { name: "Add topic", exact: true }),
+    ).toBeInViewport();
+  }
+  await context.setOffline(true);
+  await expect(
+    dialog.getByRole("button", { name: "Add topic", exact: true }),
+  ).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await context.setOffline(false);
+  await page.reload();
+  await page.getByRole("button", { name: "Add topic", exact: true }).click();
+  await expect(title).toHaveValue("Local draft about integrals");
+  await expect(material).toHaveValue("https://example.org/" + "x".repeat(150));
+  await dialog.getByRole("button", { name: "Discard draft" }).click();
+  await expect(title).toHaveValue("");
+});
+
+test("mobile-v2 uses native sharing on a direct button press", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    Object.defineProperty(navigator, "share", {
+      value: async (value: ShareData) => {
+        sessionStorage.setItem("share-test", JSON.stringify(value));
+      },
+    });
+  });
+  await signIn(page);
+  await page.goto("/?section=Settings");
+  await page.getByRole("button", { name: "Share Blind Spot Interval" }).click();
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("share-test") ?? "{}"),
+    ),
+  ).toEqual({ url: new URL("/", page.url()).href });
+});
 test("reports failed Google popup initialization and allows a retry", async ({
   page,
 }) => {
