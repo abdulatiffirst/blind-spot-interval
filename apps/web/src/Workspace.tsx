@@ -202,9 +202,9 @@ function App({ auth, theme }: WorkspaceProps) {
   const activeSection = useRef(section);
   const handledRoute = useRef("");
   useEffect(() => {
-    const prior = history.scrollRestoration;
+    const prior = window.history.scrollRestoration;
     if (matchMedia("(max-width: 768px)").matches)
-      history.scrollRestoration = "manual";
+      window.history.scrollRestoration = "manual";
     const restore = () => {
       scrollPositions.current.set(activeSection.current, window.scrollY);
       const route = mobileRoute();
@@ -215,7 +215,7 @@ function App({ auth, theme }: WorkspaceProps) {
     };
     window.addEventListener("popstate", restore);
     return () => {
-      history.scrollRestoration = prior;
+      window.history.scrollRestoration = prior;
       window.removeEventListener("popstate", restore);
     };
   }, []);
@@ -554,6 +554,15 @@ function App({ auth, theme }: WorkspaceProps) {
     url.searchParams.delete("review");
     url.searchParams.delete("schedule");
     window.history.replaceState(window.history.state, "", url);
+  }
+
+  function closeTopicDetails() {
+    const url = new URL(location.href);
+    if (url.searchParams.has("topic")) {
+      url.searchParams.delete("topic");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    setDetail(null);
   }
 
   async function signIn() {
@@ -1198,7 +1207,7 @@ function App({ auth, theme }: WorkspaceProps) {
           <Dialog
             description={translate("topicDetails")}
             title={detail.title}
-            onClose={() => setDetail(null)}
+            onClose={closeTopicDetails}
           >
             <div className="tags">
               {detail.tags.map((t) => (
