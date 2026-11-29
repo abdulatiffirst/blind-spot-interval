@@ -64,6 +64,13 @@ it.skipIf(process.env.BLIND_SPOT_CONNECT_ENABLED !== "true")(
     const privateApi = await fetch(origin + "/api/v1/me");
     expect(privateApi.status).toBe(401);
     expect(privateApi.headers.get("cache-control")).toBe("no-store");
+
+    const missingAsset = await fetch(origin + "/assets/missing-00000000.js");
+    expect(missingAsset.status).toBe(404);
+    expect(missingAsset.headers.get("cache-control") ?? "").not.toContain(
+      "immutable",
+    );
+    expect(await missingAsset.text()).not.toContain('<div id="root"></div>');
   },
 );
 

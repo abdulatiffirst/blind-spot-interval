@@ -72,6 +72,7 @@ jobs:
         run: |
           npx --no-install firebase deploy --non-interactive \
             --project "$FIREBASE_PROJECT_ID" \
+            --config .firebase.hosting.json \
             --only hosting
       - name: Verify deployed Hosting and API revisions
         run: |

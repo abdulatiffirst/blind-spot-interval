@@ -18,7 +18,7 @@
     "dev:worker": "tsx watch apps/worker/src/index.ts",
     "db:migrate": "tsx packages/database/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && npm run functions:build && cross-env NODE_ENV=production vite build --config apps/web/vite.config.ts",
+    "build": "npm run typecheck && npm run functions:build && cross-env NODE_ENV=production vite build --config apps/web/vite.config.ts && node scripts/build-hosting-config.mjs",
     "test": "npm run test:unit",
     "test:e2e": "npm run functions:build && node scripts/emulators.mjs emulators:exec --headless --only auth,firestore,functions \"playwright test --config playwright.firebase.config.ts\"",
     "lint": "eslint .",
