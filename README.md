@@ -13,14 +13,14 @@ npm run dev
 
 This runs the demo Auth (9099), Firestore (8080), Functions (5001), Emulator UI (4000), Hosting (5000), Vite (5174), and a local retry/reconciliation process. Scripts explicitly select **`demo-blind-spot-interval`**, even though the user's real project alias remains `blind-spot-interval`.
 
-In this restricted cloud, use the verified Firestore download fallback and headless mode:
+If the emulator download is restricted, use the verified Firestore download fallback and headless mode:
 
 ```sh
 npm run emulators:prepare
 npm run dev:headless
 ```
 
-The core emulators work through a checksum-verified official Google SDK distribution. The optional Emulator UI download and browser Google-popup script remain blocked by network policy here. [Setup instructions](docs/FIREBASE_SETUP.md) explain the workaround, exact commands, public Firebase web configuration and separate offline Calendar OAuth.
+The fallback uses a checksum-verified official Google SDK distribution. [Setup instructions](docs/FIREBASE_SETUP.md) explain the workaround, exact commands, public Firebase web configuration and separate offline Calendar OAuth.
 
 ## Validate
 
@@ -31,9 +31,10 @@ npm run build
 npm test                  # Portable algorithm/security tests
 npm run test:firebase     # Real demo Auth/Firestore/Functions and rules tests
 npm run test:e2e          # Real Firebase backend, desktop/mobile Chromium
+npm run test:connect      # Connect-enabled Hosting, protocol and browser tests
 ```
 
-Tests reject non-demo projects and wrong/missing emulator hosts before loading Admin SDK. Google Calendar transport is mocked. Browser E2E authenticates with a supported demo Google credential through Firebase Auth; it does not claim real Google consent or popup verification.
+Tests reject non-demo projects and unexpected emulator hosts before loading Admin SDK. If port 8080 is in use, set `$env:BLINDSPOT_TEST_FIRESTORE_PORT = '18080'` in PowerShell for the test runners. Calendar integration uses mocked transport. Playwright authenticates with a synthetic Google credential through the Firebase Auth emulator.
 
 ## Features
 
@@ -62,7 +63,7 @@ apps/api/, apps/worker/,
 packages/database/           Preserved PostgreSQL rollback implementation
 ```
 
-The user's initial Firebase scaffold is incorporated. The real project alias, Firestore `eur3` location and Node 24 settings are preserved; Functions use `europe-west1`. Nothing has been deployed and no production database has been changed.
+Production uses the `blind-spot-interval` project, with Firestore in `eur3` and Node 24 Cloud Functions in `europe-west1`. [Performance and stability release](docs/PERFORMANCE_STABILITY.md) covers the current measurements, release steps, and rollback.
 
 ## Migration and deployment
 

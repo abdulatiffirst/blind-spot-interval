@@ -1,12 +1,20 @@
 import { readFileSync } from "node:fs";
 
-const { baseline, optimized } = JSON.parse(
+const stability = process.argv.includes("--stability");
+const { baseline, optimized, browser } = JSON.parse(
   readFileSync(
-    new URL("../docs/performance-benchmarks.json", import.meta.url),
+    new URL(
+      stability
+        ? "../docs/performance-stability-benchmarks.json"
+        : "../docs/performance-benchmarks.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );
-const populations = [100, 1_000, 10_000, 100_000, 1_000_000];
+const populations = stability
+  ? [10, 100, 1_000, 10_000, 100_000]
+  : [100, 1_000, 10_000, 100_000, 1_000_000];
 const workloads = [
   {
     name: "Inactive",
@@ -87,6 +95,18 @@ const workloads = [
 ];
 
 const gb = 1024 ** 3;
+function medianDesktopTransfer(profiles) {
+  const values = profiles
+    .find(({ profile }) => profile === "desktop-loopback")
+    .samples.map(({ totalBytes }) => totalBytes)
+    .sort((a, b) => a - b);
+  return values[Math.floor(values.length / 2)];
+}
+const coldLandingGiBSaved = stability
+  ? (medianDesktopTransfer(browser.baseline) -
+      medianDesktopTransfer(browser.optimized)) /
+    gb
+  : 0;
 const days = 30;
 const schedulerTicks = days * 24 * 60;
 const afterFree = (usage, allowance, rate) =>
@@ -129,7 +149,9 @@ function estimate(workload, n, before = false) {
   const periodic = find("connected fallback job");
   const periods =
     workload.connected *
-    (before ? 8_640 : workload.watched * 780 + (1 - workload.watched) * 8_640);
+    (before && !stability
+      ? 8_640
+      : workload.watched * 780 + (1 - workload.watched) * 8_640);
   const changes =
     workload.connected *
     (workload.creates +
@@ -153,7 +175,7 @@ function estimate(workload, n, before = false) {
   const jobs = periods + changes * 2;
   const hooks = changes * 2;
   const calendarCalls = periods * periodic.calendar + changes * 5;
-  const cronReads = schedulerTicks * 3;
+  const cronReads = schedulerTicks * (stability ? 4 : 3);
   const documentReads =
     (reads + periods * (periodic.reads + 2) + changes * 35) * n + cronReads;
   const documentWrites =
@@ -174,7 +196,11 @@ function estimate(workload, n, before = false) {
     afterFree(runRequests, 2_000_000, 0.4 / 1_000_000) +
     afterFree(seconds, 180_000, 0.000024) +
     afterFree(seconds * 0.5, 360_000, 0.0000025);
-  const hosting = afterFree(n * workload.hostingGiB, 10, 0.15);
+  // One cold landing per active account/month. Repeat-cache effects are excluded.
+  const hostingGiB =
+    workload.hostingGiB -
+    (!before && workload.visits ? coldLandingGiBSaved : 0);
+  const hosting = afterFree(n * Math.max(0, hostingGiB), 10, 0.15);
   // European Premium Tier internet egress and Eventarc Standard Pub/Sub transport.
   const egress = n * workload.apiGiB;
   const networking =
@@ -219,7 +245,9 @@ function estimate(workload, n, before = false) {
 const estimates = populations.flatMap((n) =>
   workloads.map((w) => estimate(w, n)),
 );
-const previous = populations.map((n) => estimate(workloads[2], n, true));
+const previous = populations.flatMap((n) =>
+  (stability ? workloads : [workloads[2]]).map((w) => estimate(w, n, true)),
+);
 if (process.argv.includes("--json"))
   console.log(JSON.stringify({ estimates, previous }, null, 2));
 else

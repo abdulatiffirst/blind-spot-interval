@@ -73,7 +73,7 @@ jobs:
           npx --no-install firebase deploy --non-interactive \
             --project "$FIREBASE_PROJECT_ID" \
             --only hosting
-      - name: Record deployed build
+      - name: Verify deployed Hosting and API revisions
         run: |
           curl --fail --silent --show-error --retry 4 \
             "https://$FIREBASE_PROJECT_ID.web.app/build-info.json" |
@@ -84,5 +84,16 @@ jobs:
                 const build = JSON.parse(data);
                 if (build.commit !== process.env.GITHUB_SHA) process.exitCode = 1;
                 else console.log(build.commit);
+              });
+            '
+          curl --fail --silent --show-error --retry 4 \
+            "https://europe-west1-$FIREBASE_PROJECT_ID.cloudfunctions.net/api/health" |
+            node -e '
+              let data = "";
+              process.stdin.on("data", chunk => { data += chunk });
+              process.stdin.on("end", () => {
+                const health = JSON.parse(data);
+                if (health.status !== "ok" || health.commit !== process.env.GITHUB_SHA) process.exitCode = 1;
+                else console.log(health.commit);
               });
             '
