@@ -41,3 +41,56 @@ test("offers installation instructions and caches only the public offline fallba
     page.getByRole("button", { name: /Continue with Google/ }).first(),
   ).toBeVisible();
 });
+
+test("shows alerts only for the active device binding", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    await (
+      await caches.open("blind-spot-push-binding")
+    ).put("/push-binding", new Response("active"));
+  });
+  await expect.poll(() => context.serviceWorkers().length).toBe(1);
+  const push = () =>
+    context.serviceWorkers()[0].evaluate(async () => {
+      const scope = globalThis as unknown as {
+        registration: ServiceWorkerRegistration;
+        dispatchEvent(event: Event): boolean;
+      };
+      const notices: unknown[] = [];
+      scope.registration.showNotification = async (_title, options) => {
+        notices.push(options?.data);
+      };
+      let done: Promise<unknown> | undefined;
+      const event = new Event("push");
+      Object.defineProperties(event, {
+        data: {
+          value: {
+            json: () => ({
+              binding: "active",
+              title: "Review",
+              path: "/?review=abc&schedule=xyz",
+            }),
+          },
+        },
+        waitUntil: {
+          value: (promise: Promise<unknown>) => {
+            done = promise;
+          },
+        },
+      });
+      scope.dispatchEvent(event);
+      if (!done) throw new Error("The worker did not handle the push event");
+      await done;
+      return notices;
+    });
+  expect(await push()).toEqual([
+    { binding: "active", path: "/?review=abc&schedule=xyz" },
+  ]);
+  await page.evaluate(() => caches.delete("blind-spot-push-binding"));
+  expect(await push()).toEqual([]);
+});

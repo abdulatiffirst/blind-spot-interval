@@ -68,24 +68,27 @@ export const reconcileCalendar = onSchedule(
   },
 );
 
-export const projectReviewPush = onDocumentWritten(
-  {
-    document: "users/{uid}/reviewSchedules/{review}",
-    secrets: pushSecrets,
-    retry: true,
-  },
-  async (event) => {
-    if (!process.env.WEB_PUSH_VAPID) return;
-    const before = event.data?.before;
-    const after = event.data?.after;
-    if (
-      after?.data()?.status !== "pending" ||
-      !after.get("scheduled_at") ||
-      (before?.get("status") === "pending" &&
-        before.get("scheduled_at") === after.get("scheduled_at"))
-    )
-      return;
-    const { projectReview } = await import("./push.ts");
-    await projectReview(event.params.uid, event.params.review);
-  },
-);
+export const projectReviewPush =
+  emulator() && !process.env.WEB_PUSH_VAPID
+    ? undefined
+    : onDocumentWritten(
+        {
+          document: "users/{uid}/reviewSchedules/{review}",
+          secrets: pushSecrets,
+          retry: true,
+        },
+        async (event) => {
+          if (!process.env.WEB_PUSH_VAPID) return;
+          const before = event.data?.before;
+          const after = event.data?.after;
+          if (
+            after?.data()?.status !== "pending" ||
+            !after.get("scheduled_at") ||
+            (before?.get("status") === "pending" &&
+              before.get("scheduled_at") === after.get("scheduled_at"))
+          )
+            return;
+          const { projectReview } = await import("./push.ts");
+          await projectReview(event.params.uid, event.params.review);
+        },
+      );

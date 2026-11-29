@@ -109,3 +109,62 @@ it("sends a reminder once per device and checks current reviews before sending",
     ]),
   );
 });
+
+it("combines daily and overdue counts and removes expired subscriptions", async () => {
+  vi.stubEnv(
+    "WEB_PUSH_VAPID",
+    JSON.stringify({
+      ...generateVAPIDKeys(),
+      subject: "mailto:test@example.invalid",
+    }),
+  );
+  uid = crypto.randomUUID();
+  const owner = db.collection("users").doc(uid);
+  const now = DateTime.utc();
+  await owner.set({ revision: 0 });
+  await owner
+    .collection("pushSettings")
+    .doc("default")
+    .set({
+      deviceCount: 1,
+      preferences: {
+        ...pushDefaults,
+        summary: true,
+        overdue: true,
+        summaryTime: now.toFormat("HH:mm"),
+        quietStart: "00:00",
+        quietEnd: "00:00",
+      },
+    });
+  await owner
+    .collection("pushDevices")
+    .doc("expired")
+    .set({ binding: "expired", subscription: {} });
+  await owner
+    .collection("reviewSchedules")
+    .doc("today")
+    .set({ status: "pending", scheduled_at: now.toISO(), duration: 15 });
+  await owner
+    .collection("reviewSchedules")
+    .doc("overdue")
+    .set({
+      status: "pending",
+      scheduled_at: now.minus({ days: 1 }).toISO(),
+      duration: 20,
+    });
+  await owner
+    .collection("pushQueue")
+    .doc("daily")
+    .set({ kind: "daily", dueAt: now.toMillis(), nextAt: now.toMillis() });
+  const send = vi.fn(async (_subscription: unknown, _payload: unknown) => {
+    throw Object.assign(new Error(), { statusCode: 410 });
+  });
+  await deliverPush(send);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    {},
+    expect.objectContaining({ body: "Today: 1 · 15 min · Overdue: 1" }),
+  );
+  expect(
+    (await owner.collection("pushDevices").doc("expired").get()).exists,
+  ).toBe(false);
+});

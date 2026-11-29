@@ -302,13 +302,13 @@ export function mountPush(
         const count = settings.get("deviceCount") ?? 0;
         if (!device.exists && count >= 10) fail(409, "Device limit reached");
         const preferences = settings.get("preferences") ?? pushDefaults;
-        tx.set(device.ref, {
-          subscription,
-          binding,
-          lastTest: device.get("lastTest") ?? 0,
-        });
+        tx.set(device.ref, { subscription, binding });
         if (!device.exists) {
-          tx.set(settings.ref, { preferences, deviceCount: count + 1 });
+          tx.set(
+            settings.ref,
+            { preferences, deviceCount: count + 1 },
+            { merge: true },
+          );
           if (!count) {
             dailyJob(tx, uid, preferences, 1, profile?.timezone ?? "UTC");
             seed(tx, uid);
@@ -336,7 +336,11 @@ export function mountPush(
           read("preferences", "default"),
         ]);
         const count = settings.get("deviceCount") ?? 0;
-        tx.set(settings.ref, { preferences, deviceCount: count });
+        tx.set(
+          settings.ref,
+          { preferences, deviceCount: count },
+          { merge: true },
+        );
         dailyJob(tx, uid, preferences, count, profile?.timezone ?? "UTC");
         if (
           count &&
@@ -355,15 +359,16 @@ export function mountPush(
       const id = deviceId.parse(req.params.device);
       const ref = devices(uid).doc(id);
       const { device, ru } = await mutate(uid, async (tx, read) => {
-        const [device, p] = await Promise.all([
-          tx.get(ref),
+        const [[device, settings], p] = await Promise.all([
+          tx.getAll(ref, prefsRef(uid)),
           read("preferences", "default"),
         ]);
         if (!device.exists)
           fail(409, "Enable notifications on this device first");
-        if ((device.get("lastTest") ?? 0) + minute > Date.now())
+        const now = Date.now();
+        if ((settings.get("lastTest") ?? 0) + minute > now)
           fail(429, "Wait one minute before sending another test");
-        tx.update(ref, { lastTest: Date.now() });
+        tx.set(settings.ref, { lastTest: now }, { merge: true });
         return { device, ru: p?.language === "ru" };
       });
       try {

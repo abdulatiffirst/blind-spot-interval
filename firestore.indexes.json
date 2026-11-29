@@ -43,6 +43,15 @@
       ]
     },
     {
+      "collectionGroup": "reviewSchedules",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "scheduled_at", "order": "ASCENDING" },
+        { "fieldPath": "duration", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "reviewHistory",
       "queryScope": "COLLECTION",
       "fields": [

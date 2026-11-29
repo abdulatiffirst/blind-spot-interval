@@ -22,7 +22,6 @@
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@modelcontextprotocol/server": "2.4.0",
-    "blind-spot-interval": "file:..",
     "express": "4.22.3",
     "firebase-admin": "14.5.1",
     "firebase-functions": "7.4.0",
