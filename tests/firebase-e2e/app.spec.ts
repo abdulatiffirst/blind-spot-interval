@@ -567,10 +567,15 @@ test("Russian account preference, pending archived filter, empty state and cance
   const hold = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/topics.*limit=100.*archived=true/, async (route) => {
-    await hold;
-    await route.continue();
-  });
+  await page.route(
+    (url) =>
+      url.pathname === "/api/v1/topics" &&
+      url.searchParams.get("archived") === "true",
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+  );
   await page.getByRole("switch", { name: "Архивные" }).check();
   try {
     await expect(page.getByRole("status")).toHaveText("Загружаем темы…");

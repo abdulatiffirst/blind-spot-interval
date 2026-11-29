@@ -84,7 +84,10 @@ export async function processJob(id: string, transport?: typeof fetch) {
       tx.get(connectionRef),
     ]);
     if (s.get("leaseToken") !== token || lock.get("token") !== token) return;
-    const backoff = Math.min(3600000, 1000 * 2 ** Math.min(claim.attempts, 12));
+    const backoff = Math.min(
+      3600000,
+      1000 * 2 ** Math.min(claim.attempts, 12) * (1 + Math.random() * 0.25),
+    );
     tx.update(ref, {
       status: error ? (terminal ? "failed" : "pending") : "done",
       error,

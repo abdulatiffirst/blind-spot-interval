@@ -19,14 +19,21 @@ const env = {
     "https://claude.ai/api/mcp/auth_callback",
   ]),
   APP_ORIGIN: "http://localhost:5000",
+  VITE_BACKEND: "firebase",
   VITE_USE_FIREBASE_EMULATORS: "true",
+  VITE_FIREBASE_PROJECT_ID: "demo-blind-spot-interval",
+  VITE_FIREBASE_API_KEY: "demo-api-key",
+  VITE_FIREBASE_AUTH_DOMAIN: "demo-blind-spot-interval.firebaseapp.com",
+  VITE_FIREBASE_APP_ID: "1:000000000000:web:demo",
 };
 function run(command, args) {
   const result = spawnSync(command, args, { env, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-run("npm", ["run", "build"]);
+const npm = process.env.npm_execpath;
+if (!npm) throw new Error("Start the Connect suite with npm run test:connect");
+run(process.execPath, [npm, "run", "build"]);
 run(process.execPath, [
   "scripts/emulators.mjs",
   "emulators:exec",

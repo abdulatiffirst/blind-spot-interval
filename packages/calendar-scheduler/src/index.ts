@@ -1,6 +1,78 @@
 import { DateTime } from "luxon";
 import type { Preferences } from "../../shared/src/index.ts";
 export type Busy = { start: string; end: string; external?: boolean };
+export const maxReviewDurationMinutes = 180;
+const searchDays = 30;
+const minute = 60_000;
+
+function searchPeriod(
+  ideal: Date,
+  now: Date,
+  p: Preferences,
+  recovery?: boolean,
+) {
+  const target = DateTime.fromJSDate(ideal, { zone: p.timezone }).startOf(
+    "day",
+  );
+  const earliest = recovery ? target : target.minus({ days: p.daysBefore });
+  const today = DateTime.fromJSDate(now, { zone: p.timezone }).startOf("day");
+  return { target, base: earliest > today ? earliest : today };
+}
+
+export function placementBounds(
+  ideal: Date,
+  now: Date,
+  p: Preferences,
+  duration: number,
+  options: { manual?: Date; recovery?: boolean },
+) {
+  if (options.manual)
+    return {
+      start: options.manual.getTime(),
+      end: options.manual.getTime() + duration * minute,
+    };
+  const { base } = searchPeriod(ideal, now, p, options.recovery);
+  return {
+    start: Math.max(base.toMillis(), now.getTime()),
+    end: base.plus({ days: searchDays }).toMillis(),
+  };
+}
+
+function mergedIntervals(busy: Busy[]) {
+  const intervals = busy
+    .map(({ start, end }) => ({
+      start: Date.parse(start),
+      end: Date.parse(end),
+    }))
+    .filter(
+      ({ start, end }) =>
+        Number.isFinite(start) && Number.isFinite(end) && end >= start,
+    )
+    .sort((a, b) => a.start - b.start);
+  const merged: typeof intervals = [];
+  for (const interval of intervals) {
+    const last = merged.at(-1);
+    if (last && interval.start <= last.end)
+      last.end = Math.max(last.end, interval.end);
+    else merged.push(interval);
+  }
+  return merged;
+}
+
+function overlaps(
+  intervals: ReturnType<typeof mergedIntervals>,
+  start: number,
+  end: number,
+) {
+  let first = 0;
+  let last = intervals.length;
+  while (first < last) {
+    const middle = (first + last) >>> 1;
+    if (intervals[middle].end <= start) first = middle + 1;
+    else last = middle;
+  }
+  return first < intervals.length && intervals[first].start < end;
+}
 export function schedule(input: {
   ideal: Date;
   now: Date;
@@ -13,7 +85,11 @@ export function schedule(input: {
   risk?: number;
 }) {
   const { ideal, now, duration, preferences: p, busy } = input;
-  if (!Number.isInteger(duration) || duration < 5 || duration > 180)
+  if (
+    !Number.isInteger(duration) ||
+    duration < 5 ||
+    duration > maxReviewDurationMinutes
+  )
     throw new Error("Duration must be 5–180 whole minutes");
   if (
     !Number.isFinite(ideal.getTime()) ||
@@ -62,58 +138,48 @@ export function schedule(input: {
           : null,
     };
   }
-  const target = DateTime.fromJSDate(ideal, { zone: p.timezone }).startOf(
-    "day",
-  );
-  const earliest = input.recovery
-    ? target
-    : target.minus({ days: p.daysBefore });
-  const today = DateTime.fromJSDate(now, { zone: p.timezone }).startOf("day");
-  const base = earliest > today ? earliest : today;
-  const candidates: { start: string; score: number; outside: boolean }[] = [];
-  for (let day = 0; day < 30; day++) {
+  const { target, base } = searchPeriod(ideal, now, p, input.recovery);
+  const intervals = mergedIntervals(busy);
+  const step = 5 * minute;
+  const length = duration * minute;
+  const idealSlot = Math.ceil(ideal.getTime() / step) * step;
+  const urgency = (input.risk ?? 0) + (input.importance ?? 3) / 5;
+  const [h, m] = p.studyStart.split(":").map(Number);
+  const [eh, em] = p.studyEnd.split(":").map(Number);
+  let best: { start: number; score: number; outside: boolean } | undefined;
+  for (let day = 0; day < searchDays; day++) {
     const date = base.plus({ days: day });
-    const [h, m] = p.studyStart.split(":").map(Number),
-      [eh, em] = p.studyEnd.split(":").map(Number);
-    const start = date.set({ hour: h, minute: m }),
-      end = date.set({ hour: eh, minute: em });
-    for (
-      let slot = start;
-      slot.plus({ minutes: duration }) <= end;
-      slot = slot.plus({ minutes: 5 })
-    ) {
-      const a = slot.toMillis(),
-        b = slot.plus({ minutes: duration }).toMillis();
+    const delta = date.diff(target, "days").days;
+    const outside = delta > p.daysAfter;
+    const dayScore =
+      Math.abs(delta) * 10000 + Math.max(0, delta) * urgency * 100;
+    if (best && (outside === best.outside ? dayScore > best.score : outside))
+      continue;
+    const start = date.set({ hour: h, minute: m }).toMillis();
+    const end = date.set({ hour: eh, minute: em }).toMillis();
+    const first =
+      start + Math.max(0, Math.ceil((now.getTime() - start) / step)) * step;
+    for (let at = first; at + length <= end; at += step) {
+      if (overlaps(intervals, at, at + length)) continue;
+      const slot =
+        delta === 0 ? null : DateTime.fromMillis(at, { zone: p.timezone });
+      const score =
+        dayScore +
+        (slot
+          ? slot.hour * 60 + slot.minute
+          : Math.abs(at - idealSlot) / minute);
       if (
-        a < now.getTime() ||
-        busy.some((x) => a < Date.parse(x.end) && b > Date.parse(x.start))
+        !best ||
+        (outside === best.outside
+          ? score < best.score || (score === best.score && at < best.start)
+          : !outside)
       )
-        continue;
-      const delta = date.diff(target, "days").days;
-      const outside = delta > p.daysAfter;
-      const urgency = (input.risk ?? 0) + (input.importance ?? 3) / 5;
-      candidates.push({
-        start: slot.toUTC().toISO()!,
-        score:
-          Math.abs(delta) * 10000 +
-          Math.max(0, delta) * urgency * 100 +
-          (delta === 0
-            ? Math.abs(a - Math.ceil(ideal.getTime() / 300000) * 300000) / 60000
-            : slot.hour * 60 + slot.minute),
-        outside,
-      });
+        best = { start: at, score, outside };
     }
   }
-  candidates.sort(
-    (a, b) =>
-      Number(a.outside) - Number(b.outside) ||
-      a.score - b.score ||
-      a.start.localeCompare(b.start),
-  );
-  const best = candidates[0];
   return best
     ? {
-        start: best.start,
+        start: new Date(best.start).toISOString(),
         mode: "automatic",
         reason: best.outside
           ? "No availability within your scheduling window; moved to the nearest free day."

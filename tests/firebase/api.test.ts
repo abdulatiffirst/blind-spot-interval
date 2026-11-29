@@ -94,6 +94,46 @@ afterAll(async () => {
   }
 });
 describe("Firebase Auth → Functions v2 → real Firestore emulator", () => {
+  it("previews boundary overlaps in large libraries", async () => {
+    const owner = await googleUser();
+    users.push(owner);
+    expect((await request("/me", "GET", undefined, owner)).status).toBe(200);
+    const schedules = db
+      .collection("users")
+      .doc(owner.uid)
+      .collection("reviewSchedules");
+    const target = new Date(Date.now() + 2 * 86_400_000);
+    target.setUTCHours(9, 15, 0, 0);
+    const writer = db.bulkWriter();
+    for (let i = 0; i < 1001; i++) {
+      writer.set(schedules.doc("distant-" + i), {
+        status: "pending",
+        scheduled_at: new Date(
+          target.getTime() + 60 * 86_400_000 + i * 60_000,
+        ).toISOString(),
+        duration: 15,
+      });
+    }
+    await writer.close();
+    const overlap = schedules.doc("boundary");
+    const earliest = target.getTime() - 180 * 60_000;
+    await overlap.set({
+      status: "pending",
+      scheduled_at: new Date(earliest + 1).toISOString(),
+      duration: 180,
+    });
+    const path =
+      "/schedule/preview?duration=15&scheduledAt=" +
+      encodeURIComponent(target.toISOString());
+    const conflict = await request(path, "GET", undefined, owner);
+    expect(conflict.status).toBe(200);
+    expect(conflict.data.reason).toBe("Manual time overlaps another review.");
+    await overlap.update({ scheduled_at: new Date(earliest).toISOString() });
+    const touching = await request(path, "GET", undefined, owner);
+    expect(touching.status).toBe(200);
+    expect(touching.data.reason).toBeNull();
+  });
+
   it("rejects missing, invalid, and disabled-account tokens in /me", async () => {
     const missing = await fetch(base + "/me");
     expect(missing.status).toBe(401);

@@ -16,7 +16,6 @@ import {
   records,
   pendingSchedules,
   getByIds,
-  type Rows,
   fail,
   type RecordData,
   type MutationGuard,
@@ -38,6 +37,8 @@ import {
   parameters,
 } from "../../packages/memory-engine/src/index.ts";
 import {
+  maxReviewDurationMinutes,
+  placementBounds,
   schedule,
   type Busy,
 } from "../../packages/calendar-scheduler/src/index.ts";
@@ -123,38 +124,51 @@ export function placement(
     adjustment_reason: choice.reason,
   };
 }
-const pendingQuery = (ref: FirebaseFirestore.CollectionReference) =>
-  pendingSchedules(ref).limit(1001);
-function boundedPending(sessions: RecordData[]) {
-  if (sessions.length > 1000)
-    fail(409, "This schedule exceeds the Connect preview and mutation limit");
-  return sessions;
+function conflicts(
+  ideal: Date,
+  now: Date,
+  p: Preferences,
+  duration: number,
+  options: { manual?: Date; recovery?: boolean },
+) {
+  const { start, end } = placementBounds(ideal, now, p, duration, options);
+  // An existing review may start before the search window and still overlap it.
+  const from = new Date(
+    start - maxReviewDurationMinutes * 60_000,
+  ).toISOString();
+  const to = new Date(end).toISOString();
+  return (ref: FirebaseFirestore.CollectionReference) =>
+    pendingSchedules(ref)
+      .where("scheduled_at", ">", from)
+      .where("scheduled_at", "<", to);
 }
-async function pendingSessions(uid: string) {
-  const snapshot = await pendingQuery(collection(uid, "reviewSchedules")).get();
-  return boundedPending(records(snapshot));
-}
+
 async function context(
   read: (name: string, id: string) => Promise<RecordData | null>,
-  rows: Rows,
   topicId?: string,
-  mcp = false,
   extra?: "memoryStates" | "topicMaterials",
 ) {
-  const [pref, sessions, topic, extraRecord] = await Promise.all([
+  const [pref, topic, extraRecord] = await Promise.all([
     read("preferences", "default"),
-    rows("reviewSchedules", mcp ? pendingQuery : pendingSchedules),
     topicId ? read("topics", topicId) : null,
     topicId && extra ? read(extra, topicId) : null,
   ]);
   if (topicId && !topic) fail(404, "Topic not found");
   return {
     p: { ...defaults, ...pref } as Preferences,
-    sessions: mcp ? boundedPending(sessions) : sessions,
     topic: topic!,
     memory: extraRecord!,
     materials: extraRecord?.items ?? [],
   };
+}
+
+async function readPending(
+  read: (name: string, id: string) => Promise<RecordData | null>,
+  topic: RecordData,
+) {
+  if (!topic.pendingScheduleId) return null;
+  const pending = await read("reviewSchedules", topic.pendingScheduleId);
+  return pending?.status === "pending" ? pending : null;
 }
 async function existingTags(uid: string, tags: string[], tx: Transaction) {
   const result = await getByIds(
@@ -393,7 +407,7 @@ export async function createTopic(
           first: null,
         };
       const [c, outbound, tags] = await Promise.all([
-        context(read, rows, undefined, !!guard),
+        context(read),
         prepareOutbound(tx, uid),
         existingTags(uid, input.tags, tx),
       ]);
@@ -412,6 +426,13 @@ export async function createTopic(
         updated_at: now.toISOString(),
       };
       const ideal = coldStart(now, input.initialKnowledge, c.p.timezone);
+      const manual = input.scheduledAt
+        ? new Date(input.scheduledAt)
+        : undefined;
+      const sessions = await rows(
+        "reviewSchedules",
+        conflicts(ideal, now, c.p, topic.duration, { manual }),
+      );
       const session = {
         id: scheduleId,
         topic_id: id,
@@ -420,10 +441,7 @@ export async function createTopic(
         status: "pending",
         recovery: false,
         created_at: now.toISOString(),
-        ...placement(topic, ideal, c.p, c.sessions, now, {
-          external,
-          manual: input.scheduledAt ? new Date(input.scheduledAt) : undefined,
-        }),
+        ...placement(topic, ideal, c.p, sessions, now, { external, manual }),
       };
       verifyPreview(input.expectedStart, session.scheduled_at);
       tx.create(collection(uid, "topics").doc(id), {
@@ -459,7 +477,7 @@ export async function createTopic(
 export async function editTopic(uid: string, id: string, raw: unknown) {
   await mutate(uid, async (tx, read, rows) => {
     const [c, outbound] = await Promise.all([
-      context(read, rows, id, false, "topicMaterials"),
+      context(read, id, "topicMaterials"),
       prepareOutbound(tx, uid),
     ]);
     const input = applyTopicPatch(
@@ -473,7 +491,11 @@ export async function editTopic(uid: string, id: string, raw: unknown) {
       },
       raw,
     );
-    const tags = await existingTags(uid, input.tags, tx);
+    const [tags, pending] = await Promise.all([
+      existingTags(uid, input.tags, tx),
+      readPending(read, c.topic),
+    ]);
+    const now = new Date();
     const topic: RecordData = {
       ...c.topic,
       title: input.title,
@@ -481,28 +503,25 @@ export async function editTopic(uid: string, id: string, raw: unknown) {
       duration: input.duration,
       target_retention: c.p.retention[(input.importance ?? 3) - 1],
       tags: normalizeTags(input.tags, tags),
-      updated_at: new Date().toISOString(),
+      updated_at: now.toISOString(),
     };
-    const pending = c.sessions.find(
-      (s) => s.id === topic.pendingScheduleId && s.status === "pending",
-    );
-    const change = pending
-      ? placement(
-          topic,
-          new Date(pending.ideal_due_at),
-          c.p,
-          c.sessions,
-          new Date(),
-          {
-            exclude: pending.id,
-            recovery: pending.recovery,
-            manual:
-              pending.mode === "manual" && pending.scheduled_at
-                ? new Date(pending.scheduled_at)
-                : undefined,
-          },
-        )
-      : null;
+    let change = null;
+    if (pending) {
+      const ideal = new Date(pending.ideal_due_at);
+      const options = {
+        exclude: pending.id,
+        recovery: pending.recovery,
+        manual:
+          pending.mode === "manual" && pending.scheduled_at
+            ? new Date(pending.scheduled_at)
+            : undefined,
+      };
+      const sessions = await rows(
+        "reviewSchedules",
+        conflicts(ideal, now, c.p, topic.duration, options),
+      );
+      change = placement(topic, ideal, c.p, sessions, now, options);
+    }
     tx.set(collection(uid, "topics").doc(id), {
       ...topic,
       nextReviewAt: nextReviewSortKey(change?.scheduled_at),
@@ -522,18 +541,12 @@ export async function archive(uid: string, id: string, restore = false) {
   const nextId = randomUUID(),
     now = new Date();
   await mutate(uid, async (tx, read, rows) => {
-    const c = await context(
-      read,
-      rows,
-      id,
-      false,
-      restore ? "memoryStates" : undefined,
-    );
+    const c = await context(read, id, restore ? "memoryStates" : undefined);
     if (c.topic.status === (restore ? "active" : "archived")) return;
-    const pending = c.sessions.find(
-      (s) => s.id === c.topic.pendingScheduleId && s.status === "pending",
-    );
-    const outbound = await prepareOutbound(tx, uid);
+    const [pending, outbound] = await Promise.all([
+      restore ? null : readPending(read, c.topic),
+      prepareOutbound(tx, uid),
+    ]);
     let nextReviewAt = nextReviewSortKey();
     if (restore) {
       const last = c.memory?.latestReviewId
@@ -545,7 +558,11 @@ export async function archive(uid: string, id: string, restore = false) {
         : c.memory?.card?.dueAt
           ? new Date(c.memory.card.dueAt)
           : coldStart(now, c.topic.initial_knowledge, c.p.timezone);
-      const choice = placement(c.topic, ideal, c.p, c.sessions, now, {
+      const sessions = await rows(
+        "reviewSchedules",
+        conflicts(ideal, now, c.p, c.topic.duration, { recovery }),
+      );
+      const choice = placement(c.topic, ideal, c.p, sessions, now, {
         recovery,
       });
       nextReviewAt = nextReviewSortKey(choice.scheduled_at);
@@ -644,12 +661,17 @@ export async function previewManual(
   const session =
     (await get(uid, "reviewSchedules", id)) ?? fail(404, "Review not found");
   if (session.status !== "pending") fail(409, "Review is no longer pending");
-  const [t, p, sessions] = await Promise.all([
+  const [t, p] = await Promise.all([
     get(uid, "topics", session.topic_id),
     preferences(uid),
-    pendingSessions(uid),
   ]);
   if (!t || t.status !== "active") fail(409, "Topic is archived");
+  const now = new Date();
+  const sessions = records(
+    await conflicts(new Date(session.ideal_due_at), now, p, session.duration, {
+      manual: at,
+    })(collection(uid, "reviewSchedules")).get(),
+  );
   return {
     title: t.title,
     duration: session.duration,
@@ -658,7 +680,7 @@ export async function previewManual(
     warnings: manualWarnings(
       { topic: t, p, sessions },
       session,
-      new Date(),
+      now,
       at,
       external,
     ),
@@ -683,10 +705,23 @@ export async function reschedule(
         (await read("reviewSchedules", id)) ?? fail(404, "Review not found");
       if (session.status !== "pending")
         fail(409, "Review is no longer pending");
-      const c = await context(read, rows, session.topic_id, !!confirmation);
+      const c = await context(read, session.topic_id);
+      const ideal = new Date(session.ideal_due_at);
+      const options = { manual: at, exclude: id, recovery: session.recovery };
+      const sessions = await rows(
+        "reviewSchedules",
+        conflicts(
+          ideal,
+          now,
+          c.p,
+          confirmation ? session.duration : c.topic.duration,
+          options,
+        ),
+      );
+      const manual = { ...c, sessions };
       if (confirmation && at) {
         const { expected, external } = confirmation;
-        const warnings = manualWarnings(c, session, now, at, external);
+        const warnings = manualWarnings(manual, session, now, at, external);
         if (
           c.topic.status !== "active" ||
           c.topic.title !== expected.title ||
@@ -701,19 +736,8 @@ export async function reschedule(
           );
       }
       const choice = confirmation
-        ? manualChoice(c, session, now, at, confirmation.external)
-        : placement(
-            c.topic,
-            new Date(session.ideal_due_at),
-            c.p,
-            c.sessions,
-            now,
-            {
-              manual: at,
-              exclude: id,
-              recovery: session.recovery,
-            },
-          );
+        ? manualChoice(manual, session, now, at, confirmation.external)
+        : placement(c.topic, ideal, c.p, sessions, now, options);
       const outbound = await prepareOutbound(tx, uid);
       tx.update(collection(uid, "reviewSchedules").doc(id), choice);
       if (c.topic.pendingScheduleId === id)
@@ -727,7 +751,34 @@ export async function reschedule(
   );
   return { ok: true };
 }
+const webCompletions = new Map<string, ReturnType<typeof commitReview>>();
+
 export async function complete(
+  uid: string,
+  id: string,
+  rating: number,
+  correct = false,
+  guard?: MutationGuard,
+) {
+  if (correct || guard) return commitReview(uid, id, rating, correct, guard);
+  const key = uid + ":" + id;
+  const inFlight = webCompletions.get(key);
+  if (inFlight) {
+    // Reread the committed outcome so the retry observes the current successor.
+    // A failed first request leaves the next request free to try the mutation.
+    await inFlight.catch(() => {});
+    return commitReview(uid, id, rating);
+  }
+  const operation = commitReview(uid, id, rating);
+  webCompletions.set(key, operation);
+  try {
+    return await operation;
+  } finally {
+    webCompletions.delete(key);
+  }
+}
+
+async function commitReview(
   uid: string,
   id: string,
   rating: number,
@@ -753,19 +804,11 @@ export async function complete(
       }
       if (session.status !== "pending" && !correct)
         fail(409, "Review is no longer pending");
-      const c = await context(
-        read,
-        rows,
-        session.topic_id,
-        !!guard,
-        "memoryStates",
-      );
+      const c = await context(read, session.topic_id, "memoryStates");
       if (c.topic.status !== "active") fail(409, "Topic is archived");
       let previous = c.memory.card,
         now = requestTime;
-      const pending = c.sessions.find(
-        (s) => s.id === c.topic.pendingScheduleId && s.status === "pending",
-      );
+      const pending = correct ? await readPending(read, c.topic) : null;
       if (correct) {
         if (!existing || c.memory.latestReviewId !== id)
           fail(409, "Only the latest review can be corrected");
@@ -787,6 +830,15 @@ export async function complete(
         c.p.timezone,
         session.topic_id,
       );
+      const [sessions, outbound] = await Promise.all([
+        rows(
+          "reviewSchedules",
+          conflicts(result.ideal, requestTime, c.p, c.topic.duration, {
+            recovery: rating <= 2,
+          }),
+        ),
+        prepareOutbound(tx, uid),
+      ]);
       const next = {
         id: nextId,
         topic_id: session.topic_id,
@@ -799,12 +851,15 @@ export async function complete(
           c.topic,
           result.ideal,
           c.p,
-          c.sessions.filter((s) => s.id !== id && s.id !== pending?.id),
+          sessions.filter(
+            (s) =>
+              s.id !== id &&
+              s.id !== (pending?.id ?? c.topic.pendingScheduleId),
+          ),
           requestTime,
           { recovery: rating <= 2 },
         ),
       };
-      const outbound = await prepareOutbound(tx, uid);
       if (correct) {
         tx.create(collection(uid, "reviewCorrections").doc(randomUUID()), {
           review_id: id,
@@ -1063,18 +1118,16 @@ export async function preview(
     scheduledAt?: string;
   },
   external: Busy[] = [],
-  pendingOnly = false,
 ) {
-  const [p, sessions] = await Promise.all([
-    preferences(uid),
-    pendingOnly
-      ? pendingSessions(uid)
-      : pendingSchedules(collection(uid, "reviewSchedules"))
-          .get()
-          .then(records),
-  ]);
+  const p = await preferences(uid);
   const now = new Date(),
     ideal = coldStart(now, input.knowledge ?? null, p.timezone);
+  const manual = input.scheduledAt ? new Date(input.scheduledAt) : undefined;
+  const sessions = records(
+    await conflicts(ideal, now, p, input.duration, { manual })(
+      collection(uid, "reviewSchedules"),
+    ).get(),
+  );
   const result = placement(
     { duration: input.duration, importance: input.importance },
     ideal,
@@ -1083,7 +1136,7 @@ export async function preview(
     now,
     {
       external,
-      manual: input.scheduledAt ? new Date(input.scheduledAt) : undefined,
+      manual,
     },
   );
   return {

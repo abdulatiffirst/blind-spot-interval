@@ -8,10 +8,11 @@ import {
   type Transaction,
 } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
-if (!getApps().length) initializeApp();
-export const db = getFirestore();
+const admin =
+  getApps().find((app) => app.name === "[DEFAULT]") ?? initializeApp();
+export const db = getFirestore(admin);
 db.settings({ ignoreUndefinedProperties: true });
-export const auth = getAuth();
+export const auth = getAuth(admin);
 export type RecordData = DocumentData;
 export const calendarOAuthLock = (uid: string) =>
   db.collection("calendarOAuthLocks").doc(uid);
