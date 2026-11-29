@@ -16,6 +16,7 @@ import {
   records,
   pendingSchedules,
   getByIds,
+  type Rows,
   fail,
   type RecordData,
   type MutationGuard,
@@ -40,6 +41,7 @@ import {
   maxReviewDurationMinutes,
   placementBounds,
   schedule,
+  scheduleWithConflicts,
   type Busy,
 } from "../../packages/calendar-scheduler/src/index.ts";
 export const digest = (s: string) =>
@@ -85,9 +87,22 @@ export async function ensureUser(
 export async function preferences(uid: string): Promise<Preferences> {
   return { ...defaults, ...(await get(uid, "preferences", "default")) };
 }
-function busy(sessions: RecordData[], except?: string): Busy[] {
+type PlacementOptions = {
+  manual?: Date;
+  recovery?: boolean;
+  exclude?: string | (string | undefined)[];
+  external?: Busy[];
+};
+function busy(
+  sessions: RecordData[],
+  except?: PlacementOptions["exclude"],
+): Busy[] {
+  const excluded = Array.isArray(except) ? except : [except];
   return sessions
-    .filter((s) => s.status === "pending" && s.scheduled_at && s.id !== except)
+    .filter(
+      (s) =>
+        s.status === "pending" && s.scheduled_at && !excluded.includes(s.id),
+    )
     .map((s) => ({
       start: s.scheduled_at,
       end: new Date(
@@ -101,12 +116,7 @@ export function placement(
   p: Preferences,
   sessions: RecordData[],
   now: Date,
-  opts: {
-    manual?: Date;
-    recovery?: boolean;
-    exclude?: string;
-    external?: Busy[];
-  } = {},
+  opts: PlacementOptions = {},
 ) {
   const choice = schedule({
     ideal,
@@ -118,12 +128,45 @@ export function placement(
     recovery: opts.recovery,
     importance: topic.importance ?? 3,
   });
+  return placementResult(choice);
+}
+
+function placementResult(choice: ReturnType<typeof schedule>) {
   return {
     scheduled_at: choice.start,
     mode: choice.mode,
     adjustment_reason: choice.reason,
   };
 }
+
+export async function placeWithConflicts(
+  rows: Rows,
+  topic: RecordData,
+  ideal: Date,
+  p: Preferences,
+  now: Date,
+  options: PlacementOptions = {},
+) {
+  const choice = await scheduleWithConflicts(
+    {
+      ideal,
+      now,
+      preferences: p,
+      duration: topic.duration,
+      importance: topic.importance ?? 3,
+      recovery: options.recovery,
+      manual: options.manual,
+      busy: options.external ?? [],
+    },
+    async (bounds) =>
+      busy(
+        await rows("reviewSchedules", conflictQuery(bounds)),
+        options.exclude,
+      ),
+  );
+  return placementResult(choice);
+}
+
 function conflicts(
   ideal: Date,
   now: Date,
@@ -131,7 +174,10 @@ function conflicts(
   duration: number,
   options: { manual?: Date; recovery?: boolean },
 ) {
-  const { start, end } = placementBounds(ideal, now, p, duration, options);
+  return conflictQuery(placementBounds(ideal, now, p, duration, options));
+}
+
+function conflictQuery({ start, end }: { start: number; end: number }) {
   // An existing review may start before the search window and still overlap it.
   const from = new Date(
     start - maxReviewDurationMinutes * 60_000,
@@ -429,10 +475,6 @@ export async function createTopic(
       const manual = input.scheduledAt
         ? new Date(input.scheduledAt)
         : undefined;
-      const sessions = await rows(
-        "reviewSchedules",
-        conflicts(ideal, now, c.p, topic.duration, { manual }),
-      );
       const session = {
         id: scheduleId,
         topic_id: id,
@@ -441,7 +483,10 @@ export async function createTopic(
         status: "pending",
         recovery: false,
         created_at: now.toISOString(),
-        ...placement(topic, ideal, c.p, sessions, now, { external, manual }),
+        ...(await placeWithConflicts(rows, topic, ideal, c.p, now, {
+          external,
+          manual,
+        })),
       };
       verifyPreview(input.expectedStart, session.scheduled_at);
       tx.create(collection(uid, "topics").doc(id), {
@@ -516,11 +561,7 @@ export async function editTopic(uid: string, id: string, raw: unknown) {
             ? new Date(pending.scheduled_at)
             : undefined,
       };
-      const sessions = await rows(
-        "reviewSchedules",
-        conflicts(ideal, now, c.p, topic.duration, options),
-      );
-      change = placement(topic, ideal, c.p, sessions, now, options);
+      change = await placeWithConflicts(rows, topic, ideal, c.p, now, options);
     }
     tx.set(collection(uid, "topics").doc(id), {
       ...topic,
@@ -558,11 +599,7 @@ export async function archive(uid: string, id: string, restore = false) {
         : c.memory?.card?.dueAt
           ? new Date(c.memory.card.dueAt)
           : coldStart(now, c.topic.initial_knowledge, c.p.timezone);
-      const sessions = await rows(
-        "reviewSchedules",
-        conflicts(ideal, now, c.p, c.topic.duration, { recovery }),
-      );
-      const choice = placement(c.topic, ideal, c.p, sessions, now, {
+      const choice = await placeWithConflicts(rows, c.topic, ideal, c.p, now, {
         recovery,
       });
       nextReviewAt = nextReviewSortKey(choice.scheduled_at);
@@ -708,19 +745,14 @@ export async function reschedule(
       const c = await context(read, session.topic_id);
       const ideal = new Date(session.ideal_due_at);
       const options = { manual: at, exclude: id, recovery: session.recovery };
-      const sessions = await rows(
-        "reviewSchedules",
-        conflicts(
-          ideal,
-          now,
-          c.p,
-          confirmation ? session.duration : c.topic.duration,
-          options,
-        ),
-      );
-      const manual = { ...c, sessions };
+      let choice;
       if (confirmation && at) {
         const { expected, external } = confirmation;
+        const sessions = await rows(
+          "reviewSchedules",
+          conflicts(ideal, now, c.p, session.duration, options),
+        );
+        const manual = { ...c, sessions };
         const warnings = manualWarnings(manual, session, now, at, external);
         if (
           c.topic.status !== "active" ||
@@ -734,10 +766,16 @@ export async function reschedule(
             409,
             "Scheduling conditions changed. Request a new confirmation.",
           );
+        choice = manualChoice(manual, session, now, at, external);
+      } else {
+        const topic = confirmation
+          ? { ...c.topic, duration: session.duration }
+          : c.topic;
+        choice = await placeWithConflicts(rows, topic, ideal, c.p, now, {
+          ...options,
+          external: confirmation?.external,
+        });
       }
-      const choice = confirmation
-        ? manualChoice(manual, session, now, at, confirmation.external)
-        : placement(c.topic, ideal, c.p, sessions, now, options);
       const outbound = await prepareOutbound(tx, uid);
       tx.update(collection(uid, "reviewSchedules").doc(id), choice);
       if (c.topic.pendingScheduleId === id)
@@ -830,13 +868,11 @@ async function commitReview(
         c.p.timezone,
         session.topic_id,
       );
-      const [sessions, outbound] = await Promise.all([
-        rows(
-          "reviewSchedules",
-          conflicts(result.ideal, requestTime, c.p, c.topic.duration, {
-            recovery: rating <= 2,
-          }),
-        ),
+      const [choice, outbound] = await Promise.all([
+        placeWithConflicts(rows, c.topic, result.ideal, c.p, requestTime, {
+          recovery: rating <= 2,
+          exclude: [id, pending?.id ?? c.topic.pendingScheduleId],
+        }),
         prepareOutbound(tx, uid),
       ]);
       const next = {
@@ -847,18 +883,7 @@ async function commitReview(
         status: "pending",
         recovery: rating <= 2,
         created_at: requestTime.toISOString(),
-        ...placement(
-          c.topic,
-          result.ideal,
-          c.p,
-          sessions.filter(
-            (s) =>
-              s.id !== id &&
-              s.id !== (pending?.id ?? c.topic.pendingScheduleId),
-          ),
-          requestTime,
-          { recovery: rating <= 2 },
-        ),
+        ...choice,
       };
       if (correct) {
         tx.create(collection(uid, "reviewCorrections").doc(randomUUID()), {
@@ -1119,31 +1144,36 @@ export async function preview(
   },
   external: Busy[] = [],
 ) {
-  const p = await preferences(uid);
-  const now = new Date(),
-    ideal = coldStart(now, input.knowledge ?? null, p.timezone);
-  const manual = input.scheduledAt ? new Date(input.scheduledAt) : undefined;
-  const sessions = records(
-    await conflicts(ideal, now, p, input.duration, { manual })(
-      collection(uid, "reviewSchedules"),
-    ).get(),
-  );
-  const result = placement(
-    { duration: input.duration, importance: input.importance },
-    ideal,
-    p,
-    sessions,
-    now,
-    {
-      external,
-      manual,
+  return db.runTransaction(
+    async (tx) => {
+      const preferences = await tx.get(
+        collection(uid, "preferences").doc("default"),
+      );
+      const p: Preferences = { ...defaults, ...preferences.data() };
+      const now = new Date();
+      const ideal = coldStart(now, input.knowledge ?? null, p.timezone);
+      const result = await placeWithConflicts(
+        async (name, query) => {
+          const ref = collection(uid, name);
+          return records(await tx.get(query ? query(ref) : ref));
+        },
+        { duration: input.duration, importance: input.importance },
+        ideal,
+        p,
+        now,
+        {
+          external,
+          manual: input.scheduledAt ? new Date(input.scheduledAt) : undefined,
+        },
+      );
+      return {
+        ideal: ideal.toISOString(),
+        retention: p.retention[(input.importance ?? 3) - 1],
+        start: result.scheduled_at,
+        mode: result.mode,
+        reason: result.adjustment_reason,
+      };
     },
+    { readOnly: true },
   );
-  return {
-    ideal: ideal.toISOString(),
-    retention: p.retention[(input.importance ?? 3) - 1],
-    start: result.scheduled_at,
-    mode: result.mode,
-    reason: result.adjustment_reason,
-  };
 }

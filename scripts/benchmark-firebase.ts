@@ -28,6 +28,7 @@ const counts = (): Counts => ({
   invocations: 0,
 });
 const baseline = process.argv.includes("--baseline");
+const budgets = process.argv.includes("--budgets");
 let sample = counts();
 const sdk = db as unknown as {
   request(method: string, ...args: any[]): Promise<unknown>;
@@ -217,6 +218,7 @@ try {
       generation: 1,
       calendar_id: "fixture-" + uid,
       sync_token: "benchmark",
+      last_sync_at: iso(started),
       channel_id: "fixture",
       channel_token: "fixture",
       nextReconcileAt: started + 3_600_000,
@@ -335,28 +337,63 @@ try {
         .get();
       for (const doc of unconnectedJobs.docs) await doc.ref.delete();
       await ref.set(row);
+      const fallback = async (label: string, owner = uid) => {
+        const id = randomUUID();
+        await db.collection("syncJobs").doc(id).create({
+          uid: owner,
+          type: "reconcile",
+          status: "pending",
+          retryAt: 0,
+          attempts: 0,
+          fullOutbound: false,
+        });
+        return measure(label, async () => {
+          sample.invocations++;
+          await processJob(id);
+        });
+      };
+      measurements.push(await fallback("connected fallback without mappings"));
+      if (topics === sizes[0][0]) {
+        const owner = "empty-" + uid;
+        const connection = db.collection("calendarConnections").doc(owner);
+        await connection.set({ ...row, uid: owner });
+        try {
+          measurements.push(
+            await fallback("connected fallback without reviews", owner),
+          );
+        } finally {
+          await connection.delete();
+          const jobs = await db
+            .collection("syncJobs")
+            .where("uid", "==", owner)
+            .get();
+          for (const job of jobs.docs) await job.ref.delete();
+        }
+      }
       await job("reconcile");
       const idle = await measure("idle connected scheduler tick", async () => {
         sample.invocations++;
         await reconcile();
       });
       measurements.push(idle);
-      const idJob = randomUUID();
-      await db.collection("syncJobs").doc(idJob).create({
-        uid,
-        type: "reconcile",
-        status: "pending",
-        retryAt: 0,
-        attempts: 0,
-        fullOutbound: false,
-      });
-      measurements.push(
-        await measure("connected fallback job", async () => {
-          sample.invocations++;
-          await processJob(idJob);
-        }),
-      );
+      measurements.push(await fallback("connected fallback job"));
       console.log(JSON.stringify({ topics, history, measurements }));
+      if (budgets && topics === 500) {
+        const maxReads = {
+          "create topic": 115,
+          "concurrent completion": 330,
+          "correct rating": 115,
+          "AI statistics handler": 420,
+          reschedule: 10,
+        };
+        for (const [label, limit] of Object.entries(maxReads)) {
+          const result = measurements.find((entry) => entry.label === label)!;
+          if (result.reads > limit)
+            throw new Error(
+              `${label} returned ${result.reads} rows; budget ${limit}`,
+            );
+        }
+      }
     } finally {
       await db.recursiveDelete(db.collection("users").doc(uid));
       await ref.delete();

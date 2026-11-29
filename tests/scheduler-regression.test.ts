@@ -1,5 +1,9 @@
 import { it, expect } from "vitest";
-import { schedule } from "../packages/calendar-scheduler/src/index.ts";
+import {
+  schedule,
+  scheduleWithConflicts,
+  type Busy,
+} from "../packages/calendar-scheduler/src/index.ts";
 import { defaults } from "../packages/shared/src/index.ts";
 const base = {
   ideal: new Date("2026-05-02T16:17:00Z"),
@@ -74,4 +78,78 @@ it("keeps the second occurrence of a slot available after the autumn clock chang
     ],
   });
   expect(result.start).toBe("2026-11-01T06:10:00.000Z");
+});
+
+function trackRanges(busy: Busy[]) {
+  const ranges: { start: number; end: number }[] = [];
+  return {
+    ranges,
+    load: async (range: (typeof ranges)[number]) => {
+      ranges.push(range);
+      return busy.filter(
+        (row) =>
+          Date.parse(row.start) < range.end &&
+          Date.parse(row.end) > range.start,
+      );
+    },
+  };
+}
+
+it("stops after the optimal review day without reading distant conflicts", async () => {
+  const { load, ranges } = trackRanges([
+    { start: "2026-05-18T10:00:00Z", end: "2026-05-18T10:15:00Z" },
+  ]);
+  expect(await scheduleWithConflicts(base, load)).toEqual(schedule(base));
+  expect(ranges).toEqual([
+    {
+      start: Date.parse("2026-05-02T09:00:00Z"),
+      end: Date.parse("2026-05-02T21:00:00Z"),
+    },
+  ]);
+});
+
+it.each(["UTC", "America/New_York", "Australia/Lord_Howe", "Asia/Kathmandu"])(
+  "matches the full-range search through dense conflicts in %s",
+  async (timezone) => {
+    const booked = [
+      { start: "2026-10-22T00:00:00Z", end: "2026-11-08T09:24:00Z" },
+    ];
+    const external = [
+      {
+        start: "2026-11-08T08:00:00Z",
+        end: "2026-11-08T12:00:00Z",
+        external: true,
+      },
+    ];
+    const input = {
+      ...base,
+      now: new Date("2026-10-23T21:07:00Z"),
+      ideal: new Date("2026-11-01T06:47:00Z"),
+      preferences: { ...defaults, timezone, daysBefore: 4, daysAfter: 3 },
+      busy: external,
+    };
+    const { load, ranges } = trackRanges(booked);
+    expect(await scheduleWithConflicts(input, load)).toEqual(
+      schedule({ ...input, busy: [...booked, ...external] }),
+    );
+    expect(ranges).toHaveLength(3);
+  },
+);
+
+it("keeps internal conflict warnings ahead of external conflicts for manual moves", async () => {
+  const internal = {
+    start: "2026-05-02T16:10:00Z",
+    end: "2026-05-02T16:30:00Z",
+  };
+  const { load, ranges } = trackRanges([internal]);
+  const result = await scheduleWithConflicts(
+    {
+      ...base,
+      manual: base.ideal,
+      busy: [{ ...internal, external: true }],
+    },
+    load,
+  );
+  expect(result.reason).toBe("Manual time overlaps another review.");
+  expect(ranges).toHaveLength(1);
 });

@@ -180,6 +180,42 @@ it("creates a dedicated calendar once and reuses it across reconnect", async () 
   await sync.ensure();
   expect(calendars).toBe(1);
 });
+it("skips periodic event listing for an unmapped account after establishing a cursor", async () => {
+  const newUid = "calendar-idle-" + crypto.randomUUID();
+  const ref = db.collection("calendarConnections").doc(newUid);
+  await ref.set({
+    ...(await db.collection("calendarConnections").doc(uid).get()).data(),
+    uid: newUid,
+    sync_token: null,
+  });
+  const idle = new CalendarSync(newUid, transport);
+  const listings = () =>
+    calls.filter((call) => call.url.includes("/events?")).length;
+  const before = listings();
+  try {
+    await idle.inbound(false, true);
+    expect(listings()).toBe(before + 1);
+    await idle.inbound(false, true);
+    expect(listings()).toBe(before + 1);
+    await idle.inbound();
+    await idle.inbound(true, true);
+    expect(listings()).toBe(before + 3);
+    await ref.update({
+      last_sync_at: new Date(Date.now() - 90_000_000).toISOString(),
+    });
+    await idle.inbound(false, true);
+    expect(listings()).toBe(before + 4);
+    await collection(newUid, "calendarEvents").doc("mapped").set({
+      google_event_id: "managed-event",
+      sync_status: "synced",
+    });
+    await idle.inbound(false, true);
+    expect(listings()).toBe(before + 5);
+  } finally {
+    await db.recursiveDelete(db.collection("users").doc(newUid));
+    await ref.delete();
+  }
+});
 it("creates exactly one event with stable ID, ordered escaped materials and metadata", async () => {
   await sync.outbound();
   await sync.outbound();

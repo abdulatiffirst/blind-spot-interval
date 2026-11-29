@@ -472,14 +472,21 @@ export async function due(p: Principal, input: z.infer<typeof dueInput>) {
 
 const analysisLimit = 200;
 type AnalysisInput = z.infer<typeof statsInput>;
-async function sample(query: Query) {
-  const docs = (await query.limit(analysisLimit + 1).get()).docs;
+async function sample(query: Query, totalsOnly = false) {
+  const bounded = query.limit(analysisLimit + 1);
+  if (totalsOnly && (await bounded.count().get()).data().count > analysisLimit)
+    return { items: [], complete: false };
+  const docs = (await bounded.get()).docs;
   return {
     items: docs.slice(0, analysisLimit).map(rows),
     complete: docs.length <= analysisLimit,
   };
 }
-async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy">) {
+async function analysis(
+  p: Principal,
+  input: Omit<AnalysisInput, "groupBy">,
+  totalsOnly = false,
+) {
   const uid = p.uid;
   const pref = await preferences(uid);
   const now = DateTime.now().setZone(pref.timezone);
@@ -499,6 +506,7 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy">) {
           collection(uid, "topics")
             .orderBy("created_at", "desc")
             .select("title", "tags", "importance", "status"),
+          totalsOnly,
         ),
     sample(
       historyQuery(uid, input.topicId, from, to).select(
@@ -519,6 +527,7 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy">) {
         "mode",
         "adjustment_reason",
       ),
+      totalsOnly,
     ),
   ]);
   const joined = new Map(topics.items.map((t) => [t.id, t]));
@@ -726,7 +735,7 @@ function summarize(a: Analysis, group: AnalysisInput["groupBy"]) {
   };
 }
 export async function stats(p: Principal, input: AnalysisInput) {
-  return summarize(await analysis(p, input), input.groupBy);
+  return summarize(await analysis(p, input, true), input.groupBy);
 }
 export async function profile(p: Principal) {
   const a = await analysis(p, {});

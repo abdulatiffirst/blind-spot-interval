@@ -32,7 +32,11 @@ try {
       "--project",
       project,
       "node --import tsx scripts/benchmark-firebase.ts" +
-        (process.argv.includes("--baseline") ? " --baseline" : ""),
+        process.argv
+          .slice(2)
+          .filter((flag) => ["--baseline", "--budgets"].includes(flag))
+          .map((flag) => " " + flag)
+          .join(""),
     ],
     {
       stdio: "inherit",

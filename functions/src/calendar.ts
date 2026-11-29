@@ -13,7 +13,12 @@ import {
   mutate,
   fail,
 } from "./store.ts";
-import { digest, placement, nextReviewSortKey } from "./domain.ts";
+import {
+  digest,
+  nextReviewSortKey,
+  placement,
+  placeWithConflicts,
+} from "./domain.ts";
 import {
   connections,
   enqueue,
@@ -610,10 +615,9 @@ export class CalendarSync {
           });
           return;
         }
-        const [topic, p, sessions, outbound] = await Promise.all([
+        const [topic, p, outbound] = await Promise.all([
           read("topics", session.topic_id),
           read("preferences", "default"),
-          rows("reviewSchedules", pendingSchedules),
           prepareOutbound(tx, this.uid),
         ]);
         if (!topic) return;
@@ -627,11 +631,11 @@ export class CalendarSync {
               },
             ]
           : [];
-        const choice = placement(
+        const choice = await placeWithConflicts(
+          rows,
           topic,
           new Date(session.ideal_due_at),
           p as any,
-          sessions,
           now,
           { exclude: scheduleId, recovery: session.recovery, external },
         );
@@ -691,9 +695,21 @@ export class CalendarSync {
       }
     });
   }
-  async inbound(resetCursor = false) {
+  async inbound(resetCursor = false, periodic = false) {
     const c = await this.ensure();
     if (!c) return;
+    // Periodic inbound can only affect a review through its event mapping.
+    // Keep a daily check for connection health even when there are no events
+    // to reconcile. Bootstrapping, watch-triggered sync, and resync still run.
+    if (
+      periodic &&
+      !resetCursor &&
+      c.sync_token &&
+      Date.parse(c.last_sync_at ?? "") > Date.now() - 86_400_000 &&
+      (await collection(this.uid, "calendarEvents").limit(1).select().get())
+        .empty
+    )
+      return;
     const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
     let sync = resetCursor ? null : c.sync_token,
       page: string | undefined,
