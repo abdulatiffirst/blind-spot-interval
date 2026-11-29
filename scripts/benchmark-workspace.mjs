@@ -1,5 +1,9 @@
 /* global document, location, window */
-import { chromium, devices, expect } from "@playwright/test";
+import {
+  chromium,
+  devices,
+  expect as playwrightExpect,
+} from "@playwright/test";
 import { build } from "esbuild";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -10,6 +14,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const project = "demo-blind-spot-interval";
 const origin = "http://localhost:5000";
 const localAuth = "http://127.0.0.1:9099";
+const expect = playwrightExpect.configure({ timeout: 20_000 });
 if (
   process.env.GCLOUD_PROJECT !== project ||
   process.env.GOOGLE_CLOUD_PROJECT !== project ||
@@ -65,6 +70,7 @@ const {
 });
 
 const idleMs = Number(process.env.BLINDSPOT_BENCH_IDLE_MS ?? 0);
+const idleOnly = process.env.BLINDSPOT_BENCH_IDLE_ONLY === "true";
 const repetitions = Number(process.env.BLINDSPOT_BENCH_REPETITIONS ?? 3);
 if (
   !Number.isInteger(idleMs) ||
@@ -75,6 +81,8 @@ if (
   repetitions > 12
 )
   throw new Error("Use 0–3600000 idle milliseconds and 1–12 repetitions");
+if (idleOnly && !idleMs)
+  throw new Error("An idle-only run requires a positive idle duration");
 
 const loginButton = (page) =>
   page.getByRole("button", { name: "Continue with Google" }).first();
@@ -337,17 +345,28 @@ async function flow(browser, mobile) {
       await ready(page);
     }
     const repeatRequests = requests.slice(repeat);
+    for (const path of ["GET /api/v1/topics", "GET /api/v1/dashboard"]) {
+      if (repeatRequests.filter((request) => request === path).length > 1)
+        throw new Error(`Cached navigation repeatedly fetched ${path}`);
+    }
     await nav(page, "Settings").click();
-    const logoutStart = requests.length;
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(loginButton(page)).toBeEnabled();
+    const logoutStart = requests.length;
     await delay(400);
     const logoutRequests = requests.slice(logoutStart);
+    if (logoutRequests.some((request) => request.includes(" /api/v1/")))
+      throw new Error("Application API traffic continued after logout");
     const secondEmail = await credential(page);
     await ready(page);
     await nav(page, "Settings").click();
-    await expect(page.getByText(secondEmail, { exact: true })).toBeVisible();
+    await expect(
+      page.locator(".settings-card").filter({ hasText: secondEmail }),
+    ).toBeVisible();
     await nav(page, "Topics").click();
+    await expect(
+      page.getByRole("heading", { name: "No topics yet" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Benchmark recall edited/ }),
     ).toHaveCount(0);
@@ -441,7 +460,15 @@ async function idle(browser) {
           jsEventListeners,
         };
       };
-      return { authenticated, context, page, requests, failures, snapshot };
+      return {
+        authenticated,
+        context,
+        page,
+        requests,
+        failures,
+        snapshot,
+        cdp,
+      };
     }),
   );
   await delay(1200);
@@ -456,6 +483,28 @@ async function idle(browser) {
     });
     if (part < 6) await delay(idleMs / 6);
   }
+  await Promise.all(
+    sessions.map(({ cdp }) => cdp.send("HeapProfiler.collectGarbage")),
+  );
+  const afterCollection = await Promise.all(
+    sessions.map(({ snapshot }) => snapshot()),
+  );
+  const trafficBeforeFreeze = sessions.map(({ requests }) => requests.length);
+  await Promise.all(
+    sessions.map(({ cdp }) =>
+      cdp.send("Page.setWebLifecycleState", { state: "frozen" }),
+    ),
+  );
+  await delay(15_000);
+  await Promise.all(
+    sessions.map(({ cdp }) =>
+      cdp.send("Page.setWebLifecycleState", { state: "active" }),
+    ),
+  );
+  await delay(500);
+  const freezeAndResumeRequests = sessions.map(({ requests }, index) =>
+    requests.slice(trafficBeforeFreeze[index]),
+  );
   const traffic = sessions.map(({ authenticated, requests, failures }) => ({
     authenticated,
     requests,
@@ -464,17 +513,18 @@ async function idle(browser) {
   await Promise.all(sessions.map(({ context }) => context.close()));
   if (traffic.some(({ failures }) => failures.length))
     throw new Error(JSON.stringify(traffic));
-  return { series, traffic };
+  return { series, afterCollection, freezeAndResumeRequests, traffic };
 }
 
 const browser = await chromium.launch();
 try {
   if (idleMs) console.log(JSON.stringify({ idle: await idle(browser) }));
-  for (const mobile of [false, true])
-    for (let sample = 0; sample < repetitions; sample++)
-      console.log(
-        JSON.stringify({ mobile, sample, ...(await flow(browser, mobile)) }),
-      );
+  if (!idleOnly)
+    for (const mobile of [false, true])
+      for (let sample = 0; sample < repetitions; sample++)
+        console.log(
+          JSON.stringify({ mobile, sample, ...(await flow(browser, mobile)) }),
+        );
 } finally {
   await browser.close();
 }

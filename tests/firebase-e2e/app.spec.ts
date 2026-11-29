@@ -701,6 +701,15 @@ test("shows topic materials during review and keeps the same schedule after relo
     height: isMobile ? 844 : 900,
   });
   await signIn(page);
+  const tagRequests: Request[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/tags")
+      tagRequests.push(request);
+  });
+  const tagsLoaded = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/tags" && response.ok(),
+  );
   await page.getByRole("textbox", { name: "Topic name" }).fill(title);
   await page.getByRole("button", { name: "Add topic", exact: true }).click();
   const editor = page.getByRole("dialog");
@@ -710,6 +719,8 @@ test("shows topic materials during review and keeps the same schedule after relo
     await input.fill(text);
     if (index < materials.length - 1) await input.press("Enter");
   }
+  await tagsLoaded;
+  expect(tagRequests).toHaveLength(1);
   await editor.getByRole("button", { name: "Add topic", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("First review:");
   await page.getByRole("button", { name: "View topic" }).click();

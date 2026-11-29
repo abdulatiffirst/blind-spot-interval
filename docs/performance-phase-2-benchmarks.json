@@ -1,0 +1,4199 @@
+{
+  "baseline": "ce1e5cd29ee6658dce8d16e50ad65ac3a7ec589a",
+  "measuredOn": "2026-11-29",
+  "platform": "Windows, Node 24, Java 21, Chromium 159",
+  "scheduling": {
+    "cases": 240,
+    "rangeRequests": [
+      0,
+      185,
+      5,
+      50
+    ],
+    "suiteMs": [
+      {
+        "baseline": 941,
+        "current": 883.9
+      },
+      {
+        "baseline": 1027.2,
+        "current": 818
+      },
+      {
+        "baseline": 1359.3,
+        "current": 840.1
+      },
+      {
+        "baseline": 1052.5,
+        "current": 933.2
+      },
+      {
+        "baseline": 1461.9,
+        "current": 1325.4
+      },
+      {
+        "baseline": 1090.8,
+        "current": 1168.3
+      },
+      {
+        "baseline": 1122.5,
+        "current": 1111.2
+      }
+    ]
+  },
+  "firestore": {
+    "phase1": [
+      {
+        "topics": 10,
+        "history": 100,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 431.6,
+            "responseBytes": 1092,
+            "rssBefore": 178638848,
+            "rssAfter": 184586240,
+            "processMaxRssKiB": 195592,
+            "cpuUserMs": 250,
+            "cpuSystemMs": 15
+          },
+          {
+            "label": "first topic page",
+            "reads": 24,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 186,
+            "responseBytes": 4740,
+            "rssBefore": 184651776,
+            "rssAfter": 184451072,
+            "processMaxRssKiB": 195592,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "create topic",
+            "reads": 24,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 281.5,
+            "responseBytes": 1164,
+            "rssBefore": 184451072,
+            "rssAfter": 188940288,
+            "processMaxRssKiB": 195592,
+            "cpuUserMs": 125,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 22,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 3025.6,
+            "responseBytes": 1819,
+            "rssBefore": 188940288,
+            "rssAfter": 193929216,
+            "processMaxRssKiB": 195592,
+            "cpuUserMs": 203,
+            "cpuSystemMs": 31
+          },
+          {
+            "label": "correct rating",
+            "reads": 23,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 221.3,
+            "responseBytes": 339,
+            "rssBefore": 193929216,
+            "rssAfter": 199131136,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 141,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "topic history",
+            "reads": 14,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 141.7,
+            "responseBytes": 1339,
+            "rssBefore": 199131136,
+            "rssAfter": 199446528,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 46,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 63,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 209.6,
+            "responseBytes": 1264,
+            "rssBefore": 199446528,
+            "rssAfter": 199692288,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 32,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 230.6,
+            "responseBytes": 11,
+            "rssBefore": 199692288,
+            "rssAfter": 200245248,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 62,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 234.6,
+            "responseBytes": 0,
+            "rssBefore": 200245248,
+            "rssAfter": 200265728,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without reviews",
+            "reads": 12,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 1,
+            "invocations": 1,
+            "ms": 188.7,
+            "responseBytes": 0,
+            "rssBefore": 200265728,
+            "rssAfter": 200269824,
+            "processMaxRssKiB": 195976,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 51.7,
+            "responseBytes": 0,
+            "rssBefore": 200482816,
+            "rssAfter": 200482816,
+            "processMaxRssKiB": 196320,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 276.4,
+            "responseBytes": 0,
+            "rssBefore": 200482816,
+            "rssAfter": 202506240,
+            "processMaxRssKiB": 197760,
+            "cpuUserMs": 32,
+            "cpuSystemMs": 0
+          }
+        ]
+      },
+      {
+        "topics": 100,
+        "history": 1000,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 246.5,
+            "responseBytes": 1093,
+            "rssBefore": 236531712,
+            "rssAfter": 236531712,
+            "processMaxRssKiB": 232472,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "first topic page",
+            "reads": 65,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 158.9,
+            "responseBytes": 14291,
+            "rssBefore": 236531712,
+            "rssAfter": 237015040,
+            "processMaxRssKiB": 232472,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "create topic",
+            "reads": 114,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 301.5,
+            "responseBytes": 1164,
+            "rssBefore": 237015040,
+            "rssAfter": 237535232,
+            "processMaxRssKiB": 232472,
+            "cpuUserMs": 93,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 24,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 6060.9,
+            "responseBytes": 1819,
+            "rssBefore": 237535232,
+            "rssAfter": 150306816,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 375,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "correct rating",
+            "reads": 113,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 458.9,
+            "responseBytes": 339,
+            "rssBefore": 150306816,
+            "rssAfter": 152924160,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 125,
+            "cpuSystemMs": 31
+          },
+          {
+            "label": "topic history",
+            "reads": 14,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 148.3,
+            "responseBytes": 1357,
+            "rssBefore": 152924160,
+            "rssAfter": 152989696,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 404,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 363.3,
+            "responseBytes": 1265,
+            "rssBefore": 152989696,
+            "rssAfter": 157536256,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 94,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 200.6,
+            "responseBytes": 11,
+            "rssBefore": 157536256,
+            "rssAfter": 157609984,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 281.1,
+            "responseBytes": 0,
+            "rssBefore": 157609984,
+            "rssAfter": 157741056,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 16.2,
+            "responseBytes": 0,
+            "rssBefore": 180350976,
+            "rssAfter": 180350976,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 204.1,
+            "responseBytes": 0,
+            "rssBefore": 180355072,
+            "rssAfter": 180883456,
+            "processMaxRssKiB": 242508,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 0
+          }
+        ]
+      },
+      {
+        "topics": 500,
+        "history": 10000,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 472.2,
+            "responseBytes": 1093,
+            "rssBefore": 354263040,
+            "rssAfter": 354340864,
+            "processMaxRssKiB": 346036,
+            "cpuUserMs": 32,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "first topic page",
+            "reads": 65,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 116.1,
+            "responseBytes": 14291,
+            "rssBefore": 354340864,
+            "rssAfter": 354430976,
+            "processMaxRssKiB": 346124,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "create topic",
+            "reads": 514,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 376.2,
+            "responseBytes": 1164,
+            "rssBefore": 354430976,
+            "rssAfter": 354656256,
+            "processMaxRssKiB": 346344,
+            "cpuUserMs": 109,
+            "cpuSystemMs": 15
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 372,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 3210.6,
+            "responseBytes": 1819,
+            "rssBefore": 354656256,
+            "rssAfter": 354988032,
+            "processMaxRssKiB": 346668,
+            "cpuUserMs": 125,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "correct rating",
+            "reads": 513,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 253.8,
+            "responseBytes": 339,
+            "rssBefore": 354988032,
+            "rssAfter": 355065856,
+            "processMaxRssKiB": 346744,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "topic history",
+            "reads": 24,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 143.2,
+            "responseBytes": 2753,
+            "rssBefore": 355065856,
+            "rssAfter": 355229696,
+            "processMaxRssKiB": 346904,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 768,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 168.7,
+            "responseBytes": 1263,
+            "rssBefore": 355229696,
+            "rssAfter": 360239104,
+            "processMaxRssKiB": 351796,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 244.1,
+            "responseBytes": 11,
+            "rssBefore": 360239104,
+            "rssAfter": 360316928,
+            "processMaxRssKiB": 351872,
+            "cpuUserMs": 78,
+            "cpuSystemMs": 15
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 264.8,
+            "responseBytes": 0,
+            "rssBefore": 360382464,
+            "rssAfter": 360382464,
+            "processMaxRssKiB": 351936,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 11.1,
+            "responseBytes": 0,
+            "rssBefore": 259215360,
+            "rssAfter": 259477504,
+            "processMaxRssKiB": 363572,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 14,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 226.5,
+            "responseBytes": 0,
+            "rssBefore": 259600384,
+            "rssAfter": 261324800,
+            "processMaxRssKiB": 363572,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          }
+        ]
+      }
+    ],
+    "phase2": [
+      {
+        "topics": 10,
+        "history": 100,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 472.7,
+            "responseBytes": 1092,
+            "rssBefore": 189280256,
+            "rssAfter": 192286720,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 281,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "first topic page",
+            "reads": 24,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 188.5,
+            "responseBytes": 4740,
+            "rssBefore": 192286720,
+            "rssAfter": 191217664,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "create topic",
+            "reads": 15,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 273.2,
+            "responseBytes": 1164,
+            "rssBefore": 191217664,
+            "rssAfter": 192372736,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 21,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 274.1,
+            "responseBytes": 1819,
+            "rssBefore": 192372736,
+            "rssAfter": 193183744,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 109,
+            "cpuSystemMs": 31
+          },
+          {
+            "label": "correct rating",
+            "reads": 13,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 204.6,
+            "responseBytes": 339,
+            "rssBefore": 193183744,
+            "rssAfter": 193789952,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "topic history",
+            "reads": 14,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 139.9,
+            "responseBytes": 1339,
+            "rssBefore": 193789952,
+            "rssAfter": 194891776,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 62,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 63,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 134.6,
+            "responseBytes": 1264,
+            "rssBefore": 194899968,
+            "rssAfter": 198094848,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 183.3,
+            "responseBytes": 11,
+            "rssBefore": 198094848,
+            "rssAfter": 201023488,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 13,
+            "writes": 4,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 1,
+            "invocations": 1,
+            "ms": 249.3,
+            "responseBytes": 0,
+            "rssBefore": 201060352,
+            "rssAfter": 201166848,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 62,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "connected fallback without reviews",
+            "reads": 11,
+            "writes": 4,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 150.6,
+            "responseBytes": 0,
+            "rssBefore": 201179136,
+            "rssAfter": 201273344,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 15.5,
+            "responseBytes": 0,
+            "rssBefore": 200814592,
+            "rssAfter": 200822784,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 15,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 255.9,
+            "responseBytes": 0,
+            "rssBefore": 200822784,
+            "rssAfter": 203116544,
+            "processMaxRssKiB": 205868,
+            "cpuUserMs": 125,
+            "cpuSystemMs": 0
+          }
+        ]
+      },
+      {
+        "topics": 100,
+        "history": 1000,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 169,
+            "responseBytes": 1093,
+            "rssBefore": 210956288,
+            "rssAfter": 211144704,
+            "processMaxRssKiB": 208068,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "first topic page",
+            "reads": 65,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 114.1,
+            "responseBytes": 14291,
+            "rssBefore": 211144704,
+            "rssAfter": 211230720,
+            "processMaxRssKiB": 208068,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "create topic",
+            "reads": 15,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 226.6,
+            "responseBytes": 1164,
+            "rssBefore": 211230720,
+            "rssAfter": 211869696,
+            "processMaxRssKiB": 208068,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 21,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 214.3,
+            "responseBytes": 1819,
+            "rssBefore": 211869696,
+            "rssAfter": 211808256,
+            "processMaxRssKiB": 220392,
+            "cpuUserMs": 156,
+            "cpuSystemMs": 15
+          },
+          {
+            "label": "correct rating",
+            "reads": 13,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 176.5,
+            "responseBytes": 339,
+            "rssBefore": 211808256,
+            "rssAfter": 213995520,
+            "processMaxRssKiB": 220392,
+            "cpuUserMs": 78,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "topic history",
+            "reads": 14,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 121.9,
+            "responseBytes": 1357,
+            "rssBefore": 213995520,
+            "rssAfter": 214966272,
+            "processMaxRssKiB": 220392,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 16
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 404,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 152.6,
+            "responseBytes": 1265,
+            "rssBefore": 214966272,
+            "rssAfter": 224833536,
+            "processMaxRssKiB": 220392,
+            "cpuUserMs": 78,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 186.8,
+            "responseBytes": 11,
+            "rssBefore": 224833536,
+            "rssAfter": 226340864,
+            "processMaxRssKiB": 221036,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 13,
+            "writes": 4,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 1,
+            "invocations": 1,
+            "ms": 177.2,
+            "responseBytes": 0,
+            "rssBefore": 226672640,
+            "rssAfter": 228454400,
+            "processMaxRssKiB": 223100,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 14.9,
+            "responseBytes": 0,
+            "rssBefore": 183529472,
+            "rssAfter": 183529472,
+            "processMaxRssKiB": 235924,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 15,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 213.3,
+            "responseBytes": 0,
+            "rssBefore": 183533568,
+            "rssAfter": 183541760,
+            "processMaxRssKiB": 235924,
+            "cpuUserMs": 62,
+            "cpuSystemMs": 15
+          }
+        ]
+      },
+      {
+        "topics": 500,
+        "history": 10000,
+        "measurements": [
+          {
+            "label": "dashboard",
+            "reads": 13,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 752.6,
+            "responseBytes": 1093,
+            "rssBefore": 187654144,
+            "rssAfter": 189202432,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "first topic page",
+            "reads": 65,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 1,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 101.8,
+            "responseBytes": 14291,
+            "rssBefore": 189202432,
+            "rssAfter": 191438848,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 16,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "create topic",
+            "reads": 15,
+            "writes": 6,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 227.5,
+            "responseBytes": 1164,
+            "rssBefore": 191438848,
+            "rssAfter": 191442944,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 47,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "concurrent completion",
+            "reads": 263,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 2,
+            "ms": 463.8,
+            "responseBytes": 1819,
+            "rssBefore": 191442944,
+            "rssAfter": 191475712,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 109,
+            "cpuSystemMs": 15
+          },
+          {
+            "label": "correct rating",
+            "reads": 13,
+            "writes": 9,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 248.1,
+            "responseBytes": 339,
+            "rssBefore": 191475712,
+            "rssAfter": 191475712,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 31,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "topic history",
+            "reads": 24,
+            "writes": 1,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 141.5,
+            "responseBytes": 2753,
+            "rssBefore": 191475712,
+            "rssAfter": 191479808,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "AI statistics handler",
+            "reads": 303,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 2,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 138.1,
+            "responseBytes": 1263,
+            "rssBefore": 191479808,
+            "rssAfter": 191684608,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "reschedule",
+            "reads": 10,
+            "writes": 4,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 231.1,
+            "responseBytes": 11,
+            "rssBefore": 191684608,
+            "rssAfter": 191692800,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 15,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback without mappings",
+            "reads": 13,
+            "writes": 4,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 1,
+            "invocations": 1,
+            "ms": 194.6,
+            "responseBytes": 0,
+            "rssBefore": 191696896,
+            "rssAfter": 191705088,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 32,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "idle connected scheduler tick",
+            "reads": 3,
+            "writes": 0,
+            "deletes": 0,
+            "aggregateQueries": 0,
+            "calendar": 0,
+            "invocations": 1,
+            "ms": 17.7,
+            "responseBytes": 0,
+            "rssBefore": 270688256,
+            "rssAfter": 270688256,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 0,
+            "cpuSystemMs": 0
+          },
+          {
+            "label": "connected fallback job",
+            "reads": 15,
+            "writes": 5,
+            "deletes": 1,
+            "aggregateQueries": 0,
+            "calendar": 2,
+            "invocations": 1,
+            "ms": 229.3,
+            "responseBytes": 0,
+            "rssBefore": 270688256,
+            "rssAfter": 270692352,
+            "processMaxRssKiB": 330592,
+            "cpuUserMs": 63,
+            "cpuSystemMs": 0
+          }
+        ]
+      }
+    ]
+  },
+  "publicBrowser": {
+    "phase1": [
+      {
+        "profile": "desktop-loopback",
+        "samples": [
+          {
+            "lcp": 308,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 308,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 432.69999980926514,
+            "usableMs": 481.5,
+            "idleRequests": 0,
+            "initialTaskMs": 372.473,
+            "scriptMs": 86.757,
+            "idleTaskMs": 17.689999999999984,
+            "jsHeapBytes": 4308996
+          },
+          {
+            "lcp": 212,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 212,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 282.7000000476837,
+            "usableMs": 315,
+            "idleRequests": 0,
+            "initialTaskMs": 281.118,
+            "scriptMs": 64.189,
+            "idleTaskMs": 23.430000000000007,
+            "jsHeapBytes": 4304660
+          },
+          {
+            "lcp": 284,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 284,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 378.2000000476837,
+            "usableMs": 410.2999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 343.30899999999997,
+            "scriptMs": 100.581,
+            "idleTaskMs": 2.941000000000027,
+            "jsHeapBytes": 4259320
+          },
+          {
+            "lcp": 256,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 256,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 381.5,
+            "usableMs": 422.7999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 342.18199999999996,
+            "scriptMs": 75.17500000000001,
+            "idleTaskMs": 19.257000000000023,
+            "jsHeapBytes": 4206124
+          },
+          {
+            "lcp": 228,
+            "cls": 0.0010984388987223307,
+            "blockingMs": 0,
+            "fcp": 228,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 349,
+            "usableMs": 385.60000014305115,
+            "idleRequests": 0,
+            "initialTaskMs": 336.86100000000005,
+            "scriptMs": 74.569,
+            "idleTaskMs": 20.424999999999972,
+            "jsHeapBytes": 4254064
+          }
+        ]
+      },
+      {
+        "profile": "mobile-4x-150ms-1.6Mbps",
+        "samples": [
+          {
+            "lcp": 1308,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 6,
+            "fcp": 1308,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1465.5,
+            "usableMs": 2033.2999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 978.078,
+            "scriptMs": 193.665,
+            "idleTaskMs": 2.6650000000000285,
+            "jsHeapBytes": 4335664
+          },
+          {
+            "lcp": 1480,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 102,
+            "fcp": 1480,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1546.3000001907349,
+            "usableMs": 2229.600000143051,
+            "idleRequests": 0,
+            "initialTaskMs": 935.222,
+            "scriptMs": 249.891,
+            "idleTaskMs": 4.720999999999975,
+            "jsHeapBytes": 4200204
+          },
+          {
+            "lcp": 1172,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 1,
+            "fcp": 1172,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1291.2999999523163,
+            "usableMs": 1933.7999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 630.6429999999999,
+            "scriptMs": 109.673,
+            "idleTaskMs": 3.3920000000000616,
+            "jsHeapBytes": 4417924
+          },
+          {
+            "lcp": 1516,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 117,
+            "fcp": 1516,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1738.5,
+            "usableMs": 2256.0999999046326,
+            "idleRequests": 0,
+            "initialTaskMs": 1323.681,
+            "scriptMs": 270.387,
+            "idleTaskMs": 5.548999999999804,
+            "jsHeapBytes": 4338180
+          },
+          {
+            "lcp": 1348,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 36,
+            "fcp": 1348,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237476,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1576.7999999523163,
+            "usableMs": 2051.7000000476837,
+            "idleRequests": 0,
+            "initialTaskMs": 805.111,
+            "scriptMs": 193.217,
+            "idleTaskMs": 2.9970000000000274,
+            "jsHeapBytes": 4351248
+          }
+        ]
+      }
+    ],
+    "preloadOnly": [
+      {
+        "profile": "desktop-loopback",
+        "samples": [
+          {
+            "lcp": 212,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 212,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 273.40000009536743,
+            "usableMs": 297.2000000476837,
+            "idleRequests": 0,
+            "initialTaskMs": 247.974,
+            "scriptMs": 65.391,
+            "idleTaskMs": 14.615000000000016,
+            "jsHeapBytes": 4258712
+          },
+          {
+            "lcp": 164,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 164,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 237.5,
+            "usableMs": 258.59999990463257,
+            "idleRequests": 0,
+            "initialTaskMs": 238.16,
+            "scriptMs": 57.15,
+            "idleTaskMs": 15.811999999999966,
+            "jsHeapBytes": 4274932
+          },
+          {
+            "lcp": 188,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 188,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 243.40000009536743,
+            "usableMs": 264.80000019073486,
+            "idleRequests": 0,
+            "initialTaskMs": 243.29899999999998,
+            "scriptMs": 55.76,
+            "idleTaskMs": 17.574000000000034,
+            "jsHeapBytes": 4257172
+          },
+          {
+            "lcp": 256,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 256,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 433,
+            "usableMs": 497.7000000476837,
+            "idleRequests": 0,
+            "initialTaskMs": 374.333,
+            "scriptMs": 68.813,
+            "idleTaskMs": 19.040999999999976,
+            "jsHeapBytes": 4160476
+          },
+          {
+            "lcp": 228,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 228,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js"
+            ],
+            "visibleMs": 341.90000009536743,
+            "usableMs": 369.60000014305115,
+            "idleRequests": 0,
+            "initialTaskMs": 317.32500000000005,
+            "scriptMs": 78.16199999999999,
+            "idleTaskMs": 21.384999999999987,
+            "jsHeapBytes": 4252504
+          }
+        ]
+      },
+      {
+        "profile": "mobile-4x-150ms-1.6Mbps",
+        "samples": [
+          {
+            "lcp": 1468,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 107,
+            "fcp": 1468,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1586.0999999046326,
+            "usableMs": 2234.5,
+            "idleRequests": 0,
+            "initialTaskMs": 1036.945,
+            "scriptMs": 242.31,
+            "idleTaskMs": 7.050000000000001,
+            "jsHeapBytes": 4192048
+          },
+          {
+            "lcp": 1136,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 24,
+            "fcp": 1136,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1320.7999999523163,
+            "usableMs": 2001.7999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 736.18,
+            "scriptMs": 123.765,
+            "idleTaskMs": 4.481000000000068,
+            "jsHeapBytes": 4210304
+          },
+          {
+            "lcp": 1228,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 15,
+            "fcp": 1228,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1336.0999999046326,
+            "usableMs": 1959.3999998569489,
+            "idleRequests": 0,
+            "initialTaskMs": 747.97,
+            "scriptMs": 144.641,
+            "idleTaskMs": 2.1679999999999477,
+            "jsHeapBytes": 4422968
+          },
+          {
+            "lcp": 1488,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 82,
+            "fcp": 1488,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1631,
+            "usableMs": 2174.2999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 1094.848,
+            "scriptMs": 237.671,
+            "idleTaskMs": 5.960999999999883,
+            "jsHeapBytes": 4349832
+          },
+          {
+            "lcp": 1524,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 195,
+            "fcp": 1524,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124237,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-BSIbLhwo.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cxyqj5VR.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1739.2999999523163,
+            "usableMs": 2286.5999999046326,
+            "idleRequests": 0,
+            "initialTaskMs": 1337.5159999999998,
+            "scriptMs": 321.091,
+            "idleTaskMs": 5.136000000000029,
+            "jsHeapBytes": 4215500
+          }
+        ]
+      }
+    ],
+    "phase2": [
+      {
+        "profile": "desktop-loopback",
+        "samples": [
+          {
+            "lcp": 228,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 228,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js"
+            ],
+            "visibleMs": 284.2999999523163,
+            "usableMs": 307.5,
+            "idleRequests": 0,
+            "initialTaskMs": 253.26399999999998,
+            "scriptMs": 70.284,
+            "idleTaskMs": 17.881000000000036,
+            "jsHeapBytes": 4254244
+          },
+          {
+            "lcp": 168,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 168,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js"
+            ],
+            "visibleMs": 205.29999995231628,
+            "usableMs": 226,
+            "idleRequests": 0,
+            "initialTaskMs": 194.185,
+            "scriptMs": 54.730000000000004,
+            "idleTaskMs": 2.3309999999999995,
+            "jsHeapBytes": 4222192
+          },
+          {
+            "lcp": 156,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 156,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js"
+            ],
+            "visibleMs": 205.89999985694885,
+            "usableMs": 226.20000004768372,
+            "idleRequests": 0,
+            "initialTaskMs": 212.014,
+            "scriptMs": 50.347,
+            "idleTaskMs": 17.395999999999994,
+            "jsHeapBytes": 4244432
+          },
+          {
+            "lcp": 160,
+            "cls": 0.0045885817209879555,
+            "blockingMs": 0,
+            "fcp": 160,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js"
+            ],
+            "visibleMs": 208.20000004768372,
+            "usableMs": 229.29999995231628,
+            "idleRequests": 0,
+            "initialTaskMs": 210.774,
+            "scriptMs": 52.881,
+            "idleTaskMs": 18.55600000000002,
+            "jsHeapBytes": 4263420
+          },
+          {
+            "lcp": 172,
+            "cls": 0.0010984388987223307,
+            "blockingMs": 0,
+            "fcp": 172,
+            "requests": 13,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js"
+            ],
+            "visibleMs": 219.10000014305115,
+            "usableMs": 239.40000009536743,
+            "idleRequests": 0,
+            "initialTaskMs": 219.831,
+            "scriptMs": 59.305,
+            "idleTaskMs": 17.128000000000004,
+            "jsHeapBytes": 4249616
+          }
+        ]
+      },
+      {
+        "profile": "mobile-4x-150ms-1.6Mbps",
+        "samples": [
+          {
+            "lcp": 1416,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 58,
+            "fcp": 1416,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1530.5999999046326,
+            "usableMs": 2119,
+            "idleRequests": 0,
+            "initialTaskMs": 990.5840000000001,
+            "scriptMs": 225.37699999999998,
+            "idleTaskMs": 3.139000000000003,
+            "jsHeapBytes": 4333068
+          },
+          {
+            "lcp": 1380,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 53,
+            "fcp": 1380,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1503.8000001907349,
+            "usableMs": 2083.800000190735,
+            "idleRequests": 0,
+            "initialTaskMs": 980.604,
+            "scriptMs": 217.812,
+            "idleTaskMs": 4.7999999999999154,
+            "jsHeapBytes": 4323668
+          },
+          {
+            "lcp": 1560,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 84,
+            "fcp": 1560,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1712.7999999523163,
+            "usableMs": 2257.2999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 1244.114,
+            "scriptMs": 247.75900000000001,
+            "idleTaskMs": 4.2079999999999895,
+            "jsHeapBytes": 4393412
+          },
+          {
+            "lcp": 1376,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 64,
+            "fcp": 1376,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1495,
+            "usableMs": 2099.7999999523163,
+            "idleRequests": 0,
+            "initialTaskMs": 986.642,
+            "scriptMs": 232.255,
+            "idleTaskMs": 4.728999999999983,
+            "jsHeapBytes": 4349884
+          },
+          {
+            "lcp": 1500,
+            "cls": 0.0031826210224251143,
+            "blockingMs": 126,
+            "fcp": 1500,
+            "requests": 14,
+            "apiRequests": 0,
+            "totalBytes": 237557,
+            "jsBytes": 124236,
+            "jsDecodedBytes": 401469,
+            "js": [
+              "/assets/index-ByfGNlnB.js",
+              "/assets/createLucideIcon-D1iwB2uU.js",
+              "/assets/firebase-Cz7FYDU4.js",
+              "/js/api.js"
+            ],
+            "visibleMs": 1661.3999998569489,
+            "usableMs": 2203.2000000476837,
+            "idleRequests": 0,
+            "initialTaskMs": 1166.5449999999998,
+            "scriptMs": 291.10200000000003,
+            "idleTaskMs": 5.1240000000001285,
+            "jsHeapBytes": 4394792
+          }
+        ]
+      }
+    ]
+  },
+  "authenticatedBrowser": {
+    "phase1": [
+      {
+        "mobile": false,
+        "sample": 0,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 8559.2,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 963.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 1102.9,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 291.7,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 6472.5,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 484.3,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 5966.6,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 2953.8,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 172.3,
+            "requests": []
+          },
+          "settings": {
+            "ms": 555.2,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 207.8,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": false,
+        "sample": 1,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 1006.9,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 1040.6,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4259.2,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 297.4,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 4711.1,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 455.6,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 208.6,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 2439.4,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 92.1,
+            "requests": []
+          },
+          "settings": {
+            "ms": 473.5,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 218.5,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": false,
+        "sample": 2,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 1001.8,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 996.6,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4787.6,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 267,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3062.7,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 369.3,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 1148.3,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 2483.3,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 5.1,
+            "requests": []
+          },
+          "settings": {
+            "ms": 393.5,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 170.1,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 0,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4333.4,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3298.1,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4657.5,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 369.1,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 4100.1,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 560.5,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 288.3,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 1034.7,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 132.9,
+            "requests": []
+          },
+          "settings": {
+            "ms": 588.8,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 436.2,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 1,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4927.4,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3292.5,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4752,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 354.6,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3898,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 545.6,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 295.3,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 998.1,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 100,
+            "requests": []
+          },
+          "settings": {
+            "ms": 674.7,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 439.3,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 2,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4296.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3300,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4202.5,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 347.3,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3954.4,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/tags",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 650.9,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 288.3,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 1074.3,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 142.8,
+            "requests": []
+          },
+          "settings": {
+            "ms": 582.1,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 396.3,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-BSIbLhwo.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cxyqj5VR.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-nedMyzS0.js",
+            "bytes": 12533
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-Bh2spELq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      }
+    ],
+    "phase2": [
+      {
+        "mobile": false,
+        "sample": 0,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 7550.3,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 1004.5,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 1100.8,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 282.5,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 5937.4,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 363.1,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 4257,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 2971.3,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 205.3,
+            "requests": []
+          },
+          "settings": {
+            "ms": 506.4,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 184.1,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": false,
+        "sample": 1,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 995.9,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 953.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4692.3,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 132.7,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 4090.8,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 319.2,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 234.4,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 924.5,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 63.2,
+            "requests": []
+          },
+          "settings": {
+            "ms": 433,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 203.4,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": false,
+        "sample": 2,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 1037.1,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 959.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 870.7,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 139,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3376.2,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 479.3,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 232.2,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "calendar": {
+            "ms": 982,
+            "requests": [
+              "GET /api/v1/topics",
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 44.1,
+            "requests": []
+          },
+          "settings": {
+            "ms": 431.3,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 231.6,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 0,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4320.2,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3335.4,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 1382.4,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 380.7,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3884.8,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 2976.8,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 1294.8,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 1058.4,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 117.5,
+            "requests": []
+          },
+          "settings": {
+            "ms": 601.7,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 453,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 1,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4353.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3329.7,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4628.9,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 326.7,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3941.3,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 574.7,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 290.1,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 2542.1,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 244.3,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "settings": {
+            "ms": 619,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 407,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      },
+      {
+        "mobile": true,
+        "sample": 2,
+        "steps": {
+          "credentialToUsableToday": {
+            "ms": 4346.5,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:signInWithIdp",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "PATCH /api/v1/preferences",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "returningToday": {
+            "ms": 3383.6,
+            "requests": [
+              "POST /identitytoolkit.googleapis.com/v1/accounts:lookup",
+              "GET /api/v1/me",
+              "GET /api/v1/dashboard"
+            ]
+          },
+          "createWithNotesAndLink": {
+            "ms": 4125.6,
+            "requests": [
+              "GET /api/v1/tags",
+              "GET /api/v1/schedule/preview",
+              "POST /api/v1/topics",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/tags"
+            ]
+          },
+          "topics": {
+            "ms": 397.8,
+            "requests": [
+              "GET /api/v1/topics"
+            ]
+          },
+          "edit": {
+            "ms": 3893,
+            "requests": [
+              "GET /api/v1/topics/:topicId",
+              "GET /api/v1/topics/:topicId/history",
+              "PATCH /api/v1/topics/:topicId",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics",
+              "GET /api/v1/tags"
+            ]
+          },
+          "reviewAndMaterials": {
+            "ms": 645.5,
+            "requests": [
+              "GET /api/v1/topics/:topicId/history",
+              "GET /api/v1/topics/:topicId"
+            ]
+          },
+          "completeReview": {
+            "ms": 345.8,
+            "requests": [
+              "POST /api/v1/reviews/:reviewId/complete",
+              "GET /api/v1/dashboard",
+              "GET /api/v1/topics"
+            ]
+          },
+          "calendar": {
+            "ms": 1010.3,
+            "requests": [
+              "GET /api/v1/reviews/upcoming"
+            ]
+          },
+          "connectManagementAfterSettings": {
+            "ms": 141.3,
+            "requests": []
+          },
+          "settings": {
+            "ms": 608.8,
+            "requests": [
+              "GET /api/v1/connect/applications"
+            ]
+          },
+          "language": {
+            "ms": 502.8,
+            "requests": [
+              "PATCH /api/v1/preferences/language"
+            ]
+          }
+        },
+        "startupAssets": [
+          {
+            "file": "index-ByfGNlnB.js",
+            "bytes": 70725
+          },
+          {
+            "file": "createLucideIcon-D1iwB2uU.js",
+            "bytes": 23677
+          },
+          {
+            "file": "firebase-Cz7FYDU4.js",
+            "bytes": 30700
+          },
+          {
+            "file": "Workspace-QQlmfckW.js",
+            "bytes": 12529
+          },
+          {
+            "file": "connect-ui-DccoV3R9.js",
+            "bytes": 8533
+          },
+          {
+            "file": "arrow-up-right-DDb4-SQJ.js",
+            "bytes": 207
+          },
+          {
+            "file": "layers-CI0mVCTr.js",
+            "bytes": 482
+          },
+          {
+            "file": "date-B7Cyj96A.js",
+            "bytes": 22778
+          },
+          {
+            "file": "ui-BiN-Onyq.js",
+            "bytes": 22364
+          }
+        ],
+        "repeatRequests": [],
+        "logoutRequests": [],
+        "switchedAccount": true
+      }
+    ]
+  },
+  "idle": {
+    "sixMinute": {
+      "series": [
+        {
+          "atMs": 3.4,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3893820,
+              "rendererMemory": {
+                "usedSize": 3893820,
+                "totalSize": 6623232,
+                "embedderHeapUsedSize": 4108832,
+                "backingStorageSize": 682086
+              },
+              "taskMs": 86.8,
+              "scriptMs": 2.5,
+              "nodes": 362,
+              "jsEventListeners": 302
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 7,
+                "interval": 1
+              },
+              "heapUsedBytes": 7903236,
+              "rendererMemory": {
+                "usedSize": 7903236,
+                "totalSize": 9576448,
+                "embedderHeapUsedSize": 7321824,
+                "backingStorageSize": 1282464
+              },
+              "taskMs": 0.8,
+              "scriptMs": 0.1,
+              "nodes": 891,
+              "jsEventListeners": 625
+            }
+          ]
+        },
+        {
+          "atMs": 60023.4,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3303720,
+              "rendererMemory": {
+                "usedSize": 3303720,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1839136,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 184.8,
+              "scriptMs": 10.7,
+              "nodes": 330,
+              "jsEventListeners": 299
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5747476,
+              "rendererMemory": {
+                "usedSize": 5747476,
+                "totalSize": 6692864,
+                "embedderHeapUsedSize": 1763432,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 100.2,
+              "scriptMs": 6.2,
+              "nodes": 194,
+              "jsEventListeners": 288
+            }
+          ]
+        },
+        {
+          "atMs": 120035,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3445956,
+              "rendererMemory": {
+                "usedSize": 3445956,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1875728,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 231.3,
+              "scriptMs": 14.1,
+              "nodes": 330,
+              "jsEventListeners": 449
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5688816,
+              "rendererMemory": {
+                "usedSize": 5688816,
+                "totalSize": 6692864,
+                "embedderHeapUsedSize": 1831144,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 160.9,
+              "scriptMs": 11.9,
+              "nodes": 194,
+              "jsEventListeners": 438
+            }
+          ]
+        },
+        {
+          "atMs": 180072.7,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3585988,
+              "rendererMemory": {
+                "usedSize": 3585988,
+                "totalSize": 4263936,
+                "embedderHeapUsedSize": 2235168,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 270.5,
+              "scriptMs": 17.8,
+              "nodes": 330,
+              "jsEventListeners": 599
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5806836,
+              "rendererMemory": {
+                "usedSize": 5813744,
+                "totalSize": 6692864,
+                "embedderHeapUsedSize": 2151352,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 209.4,
+              "scriptMs": 17.9,
+              "nodes": 194,
+              "jsEventListeners": 590
+            }
+          ]
+        },
+        {
+          "atMs": 240102.5,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3732436,
+              "rendererMemory": {
+                "usedSize": 3732436,
+                "totalSize": 4263936,
+                "embedderHeapUsedSize": 2328168,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 333.1,
+              "scriptMs": 23,
+              "nodes": 330,
+              "jsEventListeners": 749
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 6343884,
+              "rendererMemory": {
+                "usedSize": 6343884,
+                "totalSize": 7217152,
+                "embedderHeapUsedSize": 2151352,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 265,
+              "scriptMs": 23,
+              "nodes": 194,
+              "jsEventListeners": 740
+            }
+          ]
+        },
+        {
+          "atMs": 300111.2,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3872660,
+              "rendererMemory": {
+                "usedSize": 3872660,
+                "totalSize": 4526080,
+                "embedderHeapUsedSize": 2371248,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 378.1,
+              "scriptMs": 26.1,
+              "nodes": 330,
+              "jsEventListeners": 899
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 6398696,
+              "rendererMemory": {
+                "usedSize": 6398696,
+                "totalSize": 8265728,
+                "embedderHeapUsedSize": 2463840,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 322,
+              "scriptMs": 29.8,
+              "nodes": 194,
+              "jsEventListeners": 890
+            }
+          ]
+        },
+        {
+          "atMs": 361286.1,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 4015676,
+              "rendererMemory": {
+                "usedSize": 4015676,
+                "totalSize": 4788224,
+                "embedderHeapUsedSize": 2607600,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 415,
+              "scriptMs": 28.8,
+              "nodes": 330,
+              "jsEventListeners": 1051
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 6478012,
+              "rendererMemory": {
+                "usedSize": 6478012,
+                "totalSize": 8003584,
+                "embedderHeapUsedSize": 2488200,
+                "backingStorageSize": 887839
+              },
+              "taskMs": 364.2,
+              "scriptMs": 35.4,
+              "nodes": 194,
+              "jsEventListeners": 1042
+            }
+          ]
+        }
+      ],
+      "traffic": [
+        {
+          "authenticated": false,
+          "requests": [],
+          "failures": []
+        },
+        {
+          "authenticated": true,
+          "requests": [],
+          "failures": []
+        }
+      ]
+    },
+    "collectionAndFreeze": {
+      "series": [
+        {
+          "atMs": 1.6,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3913060,
+              "rendererMemory": {
+                "usedSize": 3913060,
+                "totalSize": 6361088,
+                "embedderHeapUsedSize": 3862952,
+                "backingStorageSize": 682086
+              },
+              "taskMs": 32.1,
+              "scriptMs": 1.4,
+              "nodes": 362,
+              "jsEventListeners": 286
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 7,
+                "interval": 1
+              },
+              "heapUsedBytes": 7653268,
+              "rendererMemory": {
+                "usedSize": 7653268,
+                "totalSize": 9314304,
+                "embedderHeapUsedSize": 7693928,
+                "backingStorageSize": 1282039
+              },
+              "taskMs": 0.9,
+              "scriptMs": 0.1,
+              "nodes": 883,
+              "jsEventListeners": 601
+            }
+          ]
+        },
+        {
+          "atMs": 15020.2,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3954796,
+              "rendererMemory": {
+                "usedSize": 3954796,
+                "totalSize": 6361088,
+                "embedderHeapUsedSize": 3997064,
+                "backingStorageSize": 682086
+              },
+              "taskMs": 43.2,
+              "scriptMs": 2.2,
+              "nodes": 362,
+              "jsEventListeners": 322
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 7,
+                "interval": 1
+              },
+              "heapUsedBytes": 7676972,
+              "rendererMemory": {
+                "usedSize": 7676972,
+                "totalSize": 9838592,
+                "embedderHeapUsedSize": 7710376,
+                "backingStorageSize": 1282039
+              },
+              "taskMs": 12.6,
+              "scriptMs": 1.2,
+              "nodes": 883,
+              "jsEventListeners": 639
+            }
+          ]
+        },
+        {
+          "atMs": 30034.1,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3232776,
+              "rendererMemory": {
+                "usedSize": 3232776,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1792136,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 65.6,
+              "scriptMs": 3.1,
+              "nodes": 330,
+              "jsEventListeners": 207
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5346920,
+              "rendererMemory": {
+                "usedSize": 5346920,
+                "totalSize": 6168576,
+                "embedderHeapUsedSize": 1940928,
+                "backingStorageSize": 887840
+              },
+              "taskMs": 44.5,
+              "scriptMs": 2.9,
+              "nodes": 209,
+              "jsEventListeners": 198
+            }
+          ]
+        },
+        {
+          "atMs": 45046.9,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3275788,
+              "rendererMemory": {
+                "usedSize": 3275788,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1792136,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 73.7,
+              "scriptMs": 3.8,
+              "nodes": 330,
+              "jsEventListeners": 245
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5480312,
+              "rendererMemory": {
+                "usedSize": 5480312,
+                "totalSize": 6168576,
+                "embedderHeapUsedSize": 1940928,
+                "backingStorageSize": 887840
+              },
+              "taskMs": 53.6,
+              "scriptMs": 4.1,
+              "nodes": 209,
+              "jsEventListeners": 234
+            }
+          ]
+        },
+        {
+          "atMs": 60069.2,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3323352,
+              "rendererMemory": {
+                "usedSize": 3323352,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1790216,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 89.5,
+              "scriptMs": 4.5,
+              "nodes": 330,
+              "jsEventListeners": 283
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5619804,
+              "rendererMemory": {
+                "usedSize": 5619804,
+                "totalSize": 6430720,
+                "embedderHeapUsedSize": 1940928,
+                "backingStorageSize": 887840
+              },
+              "taskMs": 65.8,
+              "scriptMs": 5.4,
+              "nodes": 209,
+              "jsEventListeners": 272
+            }
+          ]
+        },
+        {
+          "atMs": 75078.1,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3364756,
+              "rendererMemory": {
+                "usedSize": 3364756,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1790952,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 99.6,
+              "scriptMs": 5.1,
+              "nodes": 330,
+              "jsEventListeners": 321
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5767112,
+              "rendererMemory": {
+                "usedSize": 5767112,
+                "totalSize": 6430720,
+                "embedderHeapUsedSize": 1940928,
+                "backingStorageSize": 887840
+              },
+              "taskMs": 77.3,
+              "scriptMs": 6.6,
+              "nodes": 209,
+              "jsEventListeners": 310
+            }
+          ]
+        },
+        {
+          "atMs": 90091.7,
+          "sessions": [
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 0,
+                "interval": 1
+              },
+              "heapUsedBytes": 3404324,
+              "rendererMemory": {
+                "usedSize": 3404324,
+                "totalSize": 4001792,
+                "embedderHeapUsedSize": 1801432,
+                "backingStorageSize": 681155
+              },
+              "taskMs": 109.1,
+              "scriptMs": 5.7,
+              "nodes": 330,
+              "jsEventListeners": 357
+            },
+            {
+              "visibility": "visible",
+              "timers": {
+                "timeout": 6,
+                "interval": 1
+              },
+              "heapUsedBytes": 5906612,
+              "rendererMemory": {
+                "usedSize": 5906612,
+                "totalSize": 6692864,
+                "embedderHeapUsedSize": 1940928,
+                "backingStorageSize": 887840
+              },
+              "taskMs": 88.1,
+              "scriptMs": 7.7,
+              "nodes": 209,
+              "jsEventListeners": 348
+            }
+          ]
+        }
+      ],
+      "afterCollection": [
+        {
+          "visibility": "visible",
+          "timers": {
+            "timeout": 0,
+            "interval": 1
+          },
+          "heapUsedBytes": 3175032,
+          "rendererMemory": {
+            "usedSize": 3175032,
+            "totalSize": 3739648,
+            "embedderHeapUsedSize": 1503176,
+            "backingStorageSize": 680918
+          },
+          "taskMs": 120.7,
+          "scriptMs": 5.7,
+          "nodes": 330,
+          "jsEventListeners": 187
+        },
+        {
+          "visibility": "visible",
+          "timers": {
+            "timeout": 6,
+            "interval": 1
+          },
+          "heapUsedBytes": 4407648,
+          "rendererMemory": {
+            "usedSize": 4407648,
+            "totalSize": 5050368,
+            "embedderHeapUsedSize": 1230104,
+            "backingStorageSize": 599715
+          },
+          "taskMs": 104.3,
+          "scriptMs": 7.7,
+          "nodes": 180,
+          "jsEventListeners": 178
+        }
+      ],
+      "freezeAndResumeRequests": [
+        [],
+        []
+      ],
+      "traffic": [
+        {
+          "authenticated": false,
+          "requests": [],
+          "failures": []
+        },
+        {
+          "authenticated": true,
+          "requests": [],
+          "failures": []
+        }
+      ]
+    }
+  },
+  "functionsStartup": [
+    {
+      "build": "phase1",
+      "samples": [
+        {
+          "ms": 4039,
+          "rssBytes": 108830720
+        },
+        {
+          "ms": 2985,
+          "rssBytes": 112295936
+        },
+        {
+          "ms": 4214,
+          "rssBytes": 111915008
+        },
+        {
+          "ms": 2025,
+          "rssBytes": 109887488
+        },
+        {
+          "ms": 2205,
+          "rssBytes": 110002176
+        }
+      ]
+    },
+    {
+      "build": "phase2",
+      "samples": [
+        {
+          "ms": 3301,
+          "rssBytes": 111071232
+        },
+        {
+          "ms": 2370,
+          "rssBytes": 112029696
+        },
+        {
+          "ms": 3092,
+          "rssBytes": 112250880
+        },
+        {
+          "ms": 2443,
+          "rssBytes": 112054272
+        },
+        {
+          "ms": 1873,
+          "rssBytes": 110100480
+        }
+      ]
+    }
+  ]
+}
