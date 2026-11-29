@@ -153,3 +153,66 @@ it("keeps internal conflict warnings ahead of external conflicts for manual move
   expect(result.reason).toBe("Manual time overlaps another review.");
   expect(ranges).toHaveLength(1);
 });
+
+it("skips full local days in order, including reviews outside study hours", async () => {
+  const input = {
+    ...base,
+    now: new Date("2026-05-01T01:00:00Z"),
+    preferences: {
+      ...defaults,
+      timezone: "Asia/Tashkent",
+      maxReviewsPerDay: 1,
+    },
+    busy: [
+      {
+        start: "2026-05-04T05:00:00Z",
+        end: "2026-05-04T05:15:00Z",
+        external: true,
+      },
+    ],
+  };
+  const booked = [
+    { start: "2026-05-01T20:00:00Z", end: "2026-05-01T20:15:00Z" },
+    { start: "2026-05-02T20:00:00Z", end: "2026-05-02T20:15:00Z" },
+  ];
+  const { load, ranges } = trackRanges(booked);
+  const result = schedule({ ...input, busy: [...booked, ...input.busy] });
+  expect(result.start).toBe("2026-05-04T04:00:00.000Z");
+  expect(result.reason).toMatch(/Daily review limit reached/);
+  expect(await scheduleWithConflicts(input, load)).toEqual(result);
+  expect(ranges).toHaveLength(3);
+  expect(ranges[0].start).toBe(Date.parse("2026-05-01T19:00:00Z"));
+});
+
+it("counts today's completed reviews and preserves explicit manual placement", async () => {
+  const input = {
+    ...base,
+    now: new Date("2026-05-02T09:00:00Z"),
+    preferences: { ...defaults, maxReviewsPerDay: 1, daysAfter: 0 },
+    completedToday: 1,
+  };
+  const { load } = trackRanges([]);
+  expect(schedule(input).start).toBe("2026-05-03T09:00:00.000Z");
+  expect(await scheduleWithConflicts(input, load)).toEqual(schedule(input));
+  expect(schedule({ ...input, manual: input.ideal }).start).toBe(
+    input.ideal.toISOString(),
+  );
+});
+
+it("places overflow after a backlog that fills the usual search window", async () => {
+  const input = {
+    ...base,
+    preferences: { ...defaults, maxReviewsPerDay: 1 },
+  };
+  const booked = Array.from({ length: 35 }, (_, day) => {
+    const at = Date.parse("2026-05-02T09:00:00Z") + day * 86_400_000;
+    return {
+      start: new Date(at).toISOString(),
+      end: new Date(at + 900_000).toISOString(),
+    };
+  });
+  const { load } = trackRanges(booked);
+  const result = schedule({ ...input, busy: booked });
+  expect(result.start).toBe("2026-06-06T09:00:00.000Z");
+  expect(await scheduleWithConflicts(input, load)).toEqual(result);
+});

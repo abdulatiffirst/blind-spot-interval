@@ -9,7 +9,14 @@ import {
   hash,
   random,
 } from "./security.ts";
-import { enqueue, fail, lock, preferences, availability } from "./service.ts";
+import {
+  enqueue,
+  fail,
+  lock,
+  preferences,
+  availability,
+  completedReviewsToday,
+} from "./service.ts";
 import { schedule } from "../../../packages/calendar-scheduler/src/index.ts";
 const calendarScopes = [
   "https://www.googleapis.com/auth/calendar.app.created",
@@ -336,13 +343,16 @@ export async function inbound(user: string) {
                 new Date(mapping.scheduled_at).getTime() +
                   mapping.duration * 60000,
               ).toISOString(),
+              external: true,
             });
+          const now = new Date();
           const choice = schedule({
             ideal: new Date(mapping.ideal_due_at),
-            now: new Date(),
+            now,
             duration: mapping.duration,
             preferences: p,
             busy,
+            completedToday: await completedReviewsToday(user, p, now, tx),
           });
           await tx`UPDATE review_schedules SET scheduled_at=${choice.start},mode='automatic',adjustment_reason='Deleted Google event automatically rescheduled' WHERE id=${mapping.schedule_id}`;
           await tx`UPDATE calendar_events SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},etag=null,sync_status='pending',deletion_count=${count},last_deleted_at=now() WHERE schedule_id=${mapping.schedule_id}`;
@@ -429,6 +439,7 @@ export async function refreshAvailability(user: string) {
   await sql.begin(async (tx) => {
     await lock(tx, user);
     const p = await preferences(user, tx);
+    const completedToday = await completedReviewsToday(user, p, now, tx);
     const rows =
       await tx`SELECT s.*,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND s.status='pending' AND s.mode='automatic' ORDER BY t.importance DESC NULLS LAST,s.ideal_due_at`;
     for (const row of rows) {
@@ -450,6 +461,7 @@ export async function refreshAvailability(user: string) {
         preferences: p,
         busy,
         importance: row.importance,
+        completedToday,
       });
       await tx`UPDATE review_schedules SET scheduled_at=${choice.start},adjustment_reason=${choice.reason} WHERE id=${row.id}`;
     }

@@ -133,15 +133,26 @@ export async function buildApp() {
     return { language };
   });
   app.patch("/api/v1/preferences", async (req) => {
-    const p = preferencesInput.parse(req.body);
-    await sql.begin(async (tx) => {
+    const input = preferencesInput.parse(req.body);
+    return sql.begin(async (tx) => {
       await service.lock(tx, req.userId);
+      const previous = await service.preferences(req.userId, tx);
+      const p = {
+        ...input,
+        maxReviewsPerDay:
+          input.maxReviewsPerDay ?? previous.maxReviewsPerDay ?? 0,
+      };
       await tx`INSERT INTO user_preferences(user_id,settings) VALUES(${req.userId},${tx.json(p)}) ON CONFLICT(user_id) DO UPDATE SET settings=user_preferences.settings || excluded.settings`;
       await tx`UPDATE users SET timezone=${p.timezone} WHERE id=${req.userId}`;
       await tx`UPDATE topics SET target_retention=(${tx.json(p.retention)}::jsonb->>(COALESCE(importance,3)-1))::real WHERE user_id=${req.userId}`;
+      if (
+        p.maxReviewsPerDay !== previous.maxReviewsPerDay ||
+        (p.maxReviewsPerDay && p.timezone !== previous.timezone)
+      )
+        await service.applyDailyReviewLimit(tx, req.userId, p);
       await service.enqueue(tx, req.userId);
+      return p;
     });
-    return p;
   });
   app.get("/api/v1/topics", async (req) => {
     const q = z
@@ -205,12 +216,8 @@ export async function buildApp() {
     return sql`SELECT s.*,t.title,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND s.status='pending' AND (${!today} OR s.scheduled_at<=${end}) ORDER BY s.scheduled_at NULLS LAST `;
   }
   app.get("/api/v1/reviews/progress", async (req) => {
-    const p = await service.preferences(req.userId),
-      start = DateTime.now().setZone(p.timezone).startOf("day").toJSDate(),
-      end = DateTime.now().setZone(p.timezone).endOf("day").toJSDate();
-    const [r] =
-      await sql`SELECT count(*)::int AS completed FROM review_logs l JOIN topics t ON t.id=l.topic_id WHERE t.user_id=${req.userId} AND l.completed_at BETWEEN ${start} AND ${end}`;
-    return r;
+    const p = await service.preferences(req.userId);
+    return { completed: await service.reviewProgress(req.userId, p.timezone) };
   });
   app.get("/api/v1/reviews/today", (req) => reviews(req.userId, true));
   app.get("/api/v1/reviews/upcoming", (req) => reviews(req.userId, false));
@@ -251,23 +258,25 @@ export async function buildApp() {
   app.get("/api/v1/schedule/preview", async (req) => {
     const q = previewInput.parse(req.query),
       p = await service.preferences(req.userId),
-      ideal = coldStart(new Date(), q.knowledge ?? null, p.timezone);
+      now = new Date(),
+      ideal = coldStart(now, q.knowledge ?? null, p.timezone);
+    const [reviews, external, completedToday] = await Promise.all([
+      service.availability(req.userId),
+      google.primaryBusy(req.userId, q.scheduledAt, q.duration),
+      q.scheduledAt ? 0 : service.completedReviewsToday(req.userId, p, now),
+    ]);
     return {
       ideal,
       retention: p.retention[(q.importance ?? 3) - 1],
       ...schedule({
         ideal,
-        now: new Date(),
+        now,
         duration: q.duration,
         preferences: p,
         importance: q.importance,
         manual: q.scheduledAt ? new Date(q.scheduledAt) : undefined,
-        busy: (
-          await Promise.all([
-            service.availability(req.userId),
-            google.primaryBusy(req.userId, q.scheduledAt, q.duration),
-          ])
-        ).flat(),
+        busy: [...reviews, ...external],
+        completedToday,
       }),
     };
   });

@@ -40,6 +40,7 @@ import {
 import {
   maxReviewDurationMinutes,
   placementBounds,
+  reviewsOverDailyLimit,
   schedule,
   scheduleWithConflicts,
   type Busy,
@@ -92,6 +93,8 @@ type PlacementOptions = {
   recovery?: boolean;
   exclude?: string | (string | undefined)[];
   external?: Busy[];
+  completedToday?: number;
+  deferAfter?: Date;
 };
 function busy(
   sessions: RecordData[],
@@ -126,6 +129,8 @@ export function placement(
     busy: [...busy(sessions, opts.exclude), ...(opts.external ?? [])],
     manual: opts.manual,
     recovery: opts.recovery,
+    completedToday: opts.completedToday,
+    deferAfter: opts.deferAfter,
     importance: topic.importance ?? 3,
   });
   return placementResult(choice);
@@ -145,8 +150,12 @@ export async function placeWithConflicts(
   ideal: Date,
   p: Preferences,
   now: Date,
-  options: PlacementOptions = {},
+  options: PlacementOptions & { completingReview?: boolean } = {},
 ) {
+  const completedToday = options.manual
+    ? 0
+    : (await completedReviewsToday(rows, p, now)) +
+      Number(!!options.completingReview);
   const choice = await scheduleWithConflicts(
     {
       ideal,
@@ -157,6 +166,8 @@ export async function placeWithConflicts(
       recovery: options.recovery,
       manual: options.manual,
       busy: options.external ?? [],
+      completedToday,
+      deferAfter: options.deferAfter,
     },
     async (bounds) =>
       busy(
@@ -187,6 +198,24 @@ function conflictQuery({ start, end }: { start: number; end: number }) {
     pendingSchedules(ref)
       .where("scheduled_at", ">", from)
       .where("scheduled_at", "<", to);
+}
+
+function todayReviewHistory(timezone: string, now: Date) {
+  const start = DateTime.fromJSDate(now, { zone: timezone }).startOf("day");
+  return (ref: FirebaseFirestore.CollectionReference) =>
+    ref
+      .where("completed_at", ">=", start.toUTC().toISO()!)
+      .where("completed_at", "<", start.plus({ days: 1 }).toUTC().toISO()!);
+}
+
+export async function completedReviewsToday(
+  rows: Rows,
+  p: Preferences,
+  now: Date,
+) {
+  if (!p.maxReviewsPerDay) return 0;
+  const query = todayReviewHistory(p.timezone, now);
+  return (await rows("reviewHistory", (ref) => query(ref).select())).length;
 }
 
 async function context(
@@ -872,6 +901,7 @@ async function commitReview(
         placeWithConflicts(rows, c.topic, result.ideal, c.p, requestTime, {
           recovery: rating <= 2,
           exclude: [id, pending?.id ?? c.topic.pendingScheduleId],
+          completingReview: !correct,
         }),
         prepareOutbound(tx, uid),
       ]);
@@ -937,9 +967,15 @@ async function commitReview(
   );
 }
 export async function savePreferences(uid: string, raw: unknown) {
-  const { language, ...p } = preferencesInput.parse(raw);
+  const { language, ...input } = preferencesInput.parse(raw);
   return mutate(uid, async (tx, read, rows) => {
     const previous = await read("preferences", "default");
+    const previousLimit = previous?.maxReviewsPerDay ?? 0;
+    const p: Preferences = {
+      ...input,
+      maxReviewsPerDay: input.maxReviewsPerDay ?? previousLimit,
+    };
+    const limitChanged = previousLimit !== p.maxReviewsPerDay;
     const changed =
       !previous ||
       (
@@ -951,11 +987,34 @@ export async function savePreferences(uid: string, raw: unknown) {
           "daysAfter",
         ] as const
       ).some((k) => previous[k] !== p[k]);
-    if (changed) {
-      const sessions = await rows("reviewSchedules", pendingSchedules);
-      const automatic = sessions.filter(
-        (session) => session.mode === "automatic",
+    if (changed || limitChanged) {
+      const now = new Date();
+      const [sessions, completedToday] = await Promise.all([
+        rows("reviewSchedules", pendingSchedules),
+        completedReviewsToday(rows, p, now),
+      ]);
+      const overflow = reviewsOverDailyLimit(
+        sessions.map(({ id, scheduled_at, mode }) => ({
+          id,
+          scheduled_at,
+          mode,
+        })),
+        p,
+        now,
+        completedToday,
       );
+      const automatic = sessions
+        .filter(
+          (s) =>
+            s.mode === "automatic" &&
+            (changed || !s.scheduled_at || overflow.has(s.id)),
+        )
+        .sort(
+          (a, b) =>
+            (a.scheduled_at ?? "9999").localeCompare(
+              b.scheduled_at ?? "9999",
+            ) || a.id.localeCompare(b.id),
+        );
       if (automatic.length) {
         const [topics, outbound] = await Promise.all([
           getByIds(
@@ -967,7 +1026,6 @@ export async function savePreferences(uid: string, raw: unknown) {
           prepareOutbound(tx, uid),
         ]);
         const changedIds: string[] = [];
-        const now = new Date();
         for (const session of automatic) {
           const topic = topics.get(session.topic_id);
           if (!topic) continue;
@@ -977,7 +1035,14 @@ export async function savePreferences(uid: string, raw: unknown) {
             p,
             sessions,
             now,
-            { exclude: session.id, recovery: session.recovery },
+            {
+              exclude: session.id,
+              recovery: session.recovery,
+              completedToday,
+              deferAfter: overflow.has(session.id)
+                ? new Date(session.scheduled_at)
+                : undefined,
+            },
           );
           if (
             change.scheduled_at === session.scheduled_at &&
@@ -1044,10 +1109,10 @@ export async function reviews(uid: string, today = false) {
 }
 
 export async function progress(uid: string, timezone: string) {
-  const start = DateTime.now().setZone(timezone).startOf("day");
-  const snapshot = await collection(uid, "reviewHistory")
-    .where("completed_at", ">=", start.toUTC().toISO()!)
-    .where("completed_at", "<", start.plus({ days: 1 }).toUTC().toISO()!)
+  const snapshot = await todayReviewHistory(
+    timezone,
+    new Date(),
+  )(collection(uid, "reviewHistory"))
     .count()
     .get();
   return { completed: snapshot.data().count };

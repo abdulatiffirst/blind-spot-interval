@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { DateTime } from "luxon";
 import { userPreferences } from "../../../packages/database/src/schema.ts";
 import { sql, db } from "../../../packages/database/src/index.ts";
 import {
@@ -8,6 +9,7 @@ import {
   parameters,
 } from "../../../packages/memory-engine/src/index.ts";
 import {
+  reviewsOverDailyLimit,
   schedule,
   type Busy,
 } from "../../../packages/calendar-scheduler/src/index.ts";
@@ -132,12 +134,80 @@ export async function availability(
 ): Promise<Busy[]> {
   const rows =
     await tx`SELECT s.scheduled_at,s.duration FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND s.status='pending' AND s.scheduled_at IS NOT NULL AND (${exclude ?? null}::uuid IS NULL OR s.id<>${exclude ?? null}::uuid)`;
-  return rows.map((r) => ({
-    start: new Date(r.scheduled_at).toISOString(),
-    end: new Date(
-      new Date(r.scheduled_at).getTime() + r.duration * 60000,
-    ).toISOString(),
+  return rows.map(({ scheduled_at, duration }) =>
+    reviewBusy(scheduled_at, duration),
+  );
+}
+
+function reviewBusy(scheduledAt: Date | string, duration: number): Busy {
+  const start = new Date(scheduledAt);
+  return {
+    start: start.toISOString(),
+    end: new Date(start.getTime() + duration * 60000).toISOString(),
+  };
+}
+
+export async function reviewProgress(
+  user: string,
+  timezone: string,
+  now = new Date(),
+  tx: Tx | typeof sql = sql,
+): Promise<number> {
+  const start = DateTime.fromJSDate(now, { zone: timezone }).startOf("day");
+  const [row] =
+    await tx`SELECT count(*)::int AS completed FROM review_logs l JOIN topics t ON t.id=l.topic_id WHERE t.user_id=${user} AND l.completed_at>=${start.toJSDate()} AND l.completed_at<${start.plus({ days: 1 }).toJSDate()}`;
+  return row.completed;
+}
+
+export async function completedReviewsToday(
+  user: string,
+  p: Preferences,
+  now: Date,
+  tx: Tx | typeof sql = sql,
+) {
+  return p.maxReviewsPerDay ? reviewProgress(user, p.timezone, now, tx) : 0;
+}
+
+export async function applyDailyReviewLimit(
+  tx: Tx,
+  user: string,
+  p: Preferences,
+) {
+  const now = new Date();
+  const rows =
+    await tx`SELECT s.id,s.scheduled_at,s.mode,s.duration,s.ideal_due_at,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND s.status='pending' ORDER BY s.scheduled_at NULLS LAST,s.id`;
+  const sessions = rows.map((r) => ({
+    id: r.id,
+    scheduled_at: r.scheduled_at?.toISOString() ?? null,
+    mode: r.mode,
+    duration: r.duration,
+    ideal_due_at: r.ideal_due_at,
+    importance: r.importance,
   }));
+  const completedToday = await completedReviewsToday(user, p, now, tx);
+  const overflow = reviewsOverDailyLimit(sessions, p, now, completedToday);
+  for (const session of sessions) {
+    const scheduled = session.scheduled_at;
+    if (
+      session.mode !== "automatic" ||
+      (scheduled && !overflow.has(session.id))
+    )
+      continue;
+    const choice = schedule({
+      ideal: new Date(session.ideal_due_at),
+      now,
+      duration: session.duration,
+      preferences: p,
+      importance: session.importance ?? 3,
+      busy: sessions
+        .filter((s) => s.scheduled_at && s.id !== session.id)
+        .map((s) => reviewBusy(s.scheduled_at!, s.duration)),
+      completedToday,
+      deferAfter: scheduled ? new Date(scheduled) : undefined,
+    });
+    session.scheduled_at = choice.start;
+    await tx`UPDATE review_schedules SET scheduled_at=${choice.start},adjustment_reason=${choice.reason} WHERE id=${session.id}`;
+  }
 }
 export async function makeSchedule(
   tx: Tx,
@@ -153,13 +223,17 @@ export async function makeSchedule(
 ) {
   const p = await preferences(user, tx),
     busy = await availability(user, tx);
+  const now = new Date();
   const result = schedule({
     ideal,
-    now: new Date(),
+    now,
     duration: topic.duration,
     preferences: p,
     busy: [...busy, ...(options.external ?? [])],
     importance: topic.importance,
+    completedToday: options.manual
+      ? 0
+      : await completedReviewsToday(user, p, now, tx),
     ...options,
   });
   verifyPreview(options.expectedStart, result.start);
@@ -236,13 +310,15 @@ export async function editTopic(user: string, id: string, patch: unknown) {
     const [pending] =
       await tx`SELECT * FROM review_schedules WHERE topic_id=${id} AND status='pending' AND mode='automatic'`;
     if (pending) {
+      const now = new Date();
       const choice = schedule({
         ideal: new Date(pending.ideal_due_at),
-        now: new Date(),
+        now,
         duration: input.duration,
         preferences: p,
         busy: await availability(user, tx, pending.id),
         importance: input.importance ?? 3,
+        completedToday: await completedReviewsToday(user, p, now, tx),
       });
       await tx`UPDATE review_schedules SET scheduled_at=${choice.start},adjustment_reason=${choice.reason} WHERE id=${pending.id}`;
     }
@@ -280,14 +356,16 @@ export async function reschedule(user: string, id: string, at?: Date) {
       await tx`SELECT s.*,t.user_id,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE s.id=${id} AND t.user_id=${user} AND s.status='pending'`;
     if (!s) fail(404, "Pending review not found");
     const p = await preferences(user, tx);
+    const now = new Date();
     const result = schedule({
       ideal: new Date(s.ideal_due_at),
-      now: new Date(),
+      now,
       duration: s.duration,
       preferences: p,
       busy: await availability(user, tx, id),
       manual: at,
       importance: s.importance,
+      completedToday: at ? 0 : await completedReviewsToday(user, p, now, tx),
     });
     await tx`UPDATE review_schedules SET scheduled_at=${result.start},mode=${result.mode},adjustment_reason=${result.reason} WHERE id=${id}`;
     await enqueue(tx, user);

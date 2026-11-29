@@ -1,5 +1,6 @@
 import { translate, systemMessage } from "./i18n";
 import { NumericInput } from "./NumericInput";
+import { maxDailyReviewLimit } from "../../../packages/shared/src/client";
 import { TagInput } from "./TagInput";
 import { TimezonePicker } from "./TimezonePicker";
 import { addWords } from "./form-options";
@@ -535,6 +536,17 @@ export function SettingsForm({
           onChange={(number) => update("duration", number)}
         />
       </label>
+
+      <label>
+        {translate("maxReviewsPerDay")}
+        <NumericInput
+          min={0}
+          max={maxDailyReviewLimit}
+          value={p.maxReviewsPerDay ?? 0}
+          onChange={(number) => update("maxReviewsPerDay", number)}
+        />
+      </label>
+      <p>{translate("maxReviewsPerDayHelp")}</p>
 
       <h3>{translate("flexibility")}</h3>
       <div className="form-columns">
