@@ -751,7 +751,34 @@ export async function reschedule(
   );
   return { ok: true };
 }
+const webCompletions = new Map<string, ReturnType<typeof commitReview>>();
+
 export async function complete(
+  uid: string,
+  id: string,
+  rating: number,
+  correct = false,
+  guard?: MutationGuard,
+) {
+  if (correct || guard) return commitReview(uid, id, rating, correct, guard);
+  const key = uid + ":" + id;
+  const inFlight = webCompletions.get(key);
+  if (inFlight) {
+    // Reread the committed outcome so the retry observes the current successor.
+    // A failed first request leaves the next request free to try the mutation.
+    await inFlight.catch(() => {});
+    return commitReview(uid, id, rating);
+  }
+  const operation = commitReview(uid, id, rating);
+  webCompletions.set(key, operation);
+  try {
+    return await operation;
+  } finally {
+    webCompletions.delete(key);
+  }
+}
+
+async function commitReview(
   uid: string,
   id: string,
   rating: number,
