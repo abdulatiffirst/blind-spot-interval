@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Blind Spot Interval",
+  "short_name": "Blind Spot",
+  "description": "Remember what you learn with adaptive review schedules.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#111322",
+  "background_color": "#111322",
+  "icons": [
+    { "src": "/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

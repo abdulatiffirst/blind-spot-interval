@@ -2,6 +2,14 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
 const config = JSON.parse(readFileSync(new URL("firebase.json", root), "utf8"));
+const build = JSON.parse(
+  readFileSync(new URL("apps/web/dist/build-info.json", root), "utf8"),
+);
+const worker = readFileSync(new URL("apps/web/public/sw.js", root), "utf8");
+writeFileSync(
+  new URL("apps/web/dist/sw.js", root),
+  "// Release " + build.commit + "\n" + worker,
+);
 const assets = readdirSync(new URL("apps/web/dist/assets/", root), {
   withFileTypes: true,
 })

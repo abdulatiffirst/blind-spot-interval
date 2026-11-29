@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { Logo, Materials } from "../public-content";
+import { InstallApp } from "../pwa";
 
 export const ratingLabels = [
   "rating1",
@@ -86,6 +87,7 @@ export function Landing({
             <h1>{translate("hero")}</h1>
             <p className="intro">{translate("intro")}</p>
             {cta}
+            <InstallApp />
             {feedback}
             <p className="fine-print">{translate("calendarOptional")}</p>
           </div>
