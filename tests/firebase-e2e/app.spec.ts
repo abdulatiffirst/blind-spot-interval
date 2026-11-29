@@ -539,7 +539,9 @@ test("numeric fields support direct editing, validation and fractional retention
   await expect(dailyLimit).toHaveAttribute("aria-invalid", "true");
   await dailyLimit.fill("3");
   await submit.click();
-  await expect(page.getByRole("status")).toContainText("Preferences saved");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Preferences saved" }),
+  ).toBeVisible();
   await page
     .locator("aside nav")
     .getByRole("link", { name: "Settings", exact: true })
