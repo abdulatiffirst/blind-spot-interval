@@ -25,6 +25,76 @@ import {
   requestMutation,
 } from "../../functions/src/connect/writes.ts";
 import { encrypt } from "../../apps/api/src/security.ts";
+import { stats, statsInput } from "../../functions/src/connect/reads.ts";
+import type { Principal } from "../../functions/src/connect/oauth.ts";
+
+it("retains grouped review statistics and coverage at the MCP scan limit", async () => {
+  const uid = "stats-limit-" + crypto.randomUUID();
+  const now = new Date();
+  const owner = db.collection("users").doc(uid);
+  const topics = owner.collection("topics");
+  const pending = owner.collection("reviewSchedules");
+  const topic = {
+    title: "Math lesson",
+    tags: ["Math"],
+    status: "active",
+    created_at: now.toISOString(),
+  };
+  const review = {
+    status: "pending",
+    scheduled_at: new Date(now.getTime() + 86_400_000).toISOString(),
+  };
+  const get = () =>
+    stats(
+      { uid } as Principal,
+      statsInput.parse({ tag: "Math", groupBy: "month" }),
+    );
+  try {
+    const seed = db.batch();
+    for (let i = 0; i < 200; i++) {
+      seed.set(topics.doc("t" + i), topic);
+      seed.set(pending.doc("r" + i), { ...review, topic_id: "t" + i });
+    }
+    seed.set(owner.collection("reviewHistory").doc("completed"), {
+      topic_id: "t0",
+      original_rating: 4,
+      completed_at: new Date(now.getTime() - 3_600_000).toISOString(),
+    });
+    await seed.commit();
+    const complete = await get();
+    expect(complete).toMatchObject({
+      totalTopics: 200,
+      upcomingReviews: 200,
+      sampleMostReviewed: [{ topicId: "t0", title: "Math lesson", count: 1 }],
+      coverage: {
+        topicsComplete: true,
+        scheduleComplete: true,
+        sampledReviews: 1,
+      },
+    });
+    await topics.doc("extra").set({ ...topic, tags: ["Other"] });
+    expect(await get()).toMatchObject({
+      totalTopics: null,
+      upcomingReviews: 200,
+      coverage: { topicsComplete: false, scheduleComplete: true },
+    });
+    await pending.doc("extra").set({ ...review, topic_id: "extra" });
+    expect(await get()).toMatchObject({
+      totalTopics: null,
+      upcomingReviews: null,
+      sampleMostReviewed: complete.sampleMostReviewed,
+      sampleRatingDistribution: complete.sampleRatingDistribution,
+      sampleCompletionsByBucket: complete.sampleCompletionsByBucket,
+      coverage: {
+        topicsComplete: false,
+        scheduleComplete: false,
+        sampledReviews: 1,
+      },
+    });
+  } finally {
+    await db.recursiveDelete(owner);
+  }
+});
 
 const origin = process.env.BLIND_SPOT_CONNECT_ORIGIN ?? "http://localhost:5000";
 const resource = origin + "/api/mcp";

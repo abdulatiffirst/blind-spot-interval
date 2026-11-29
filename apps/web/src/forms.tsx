@@ -152,17 +152,6 @@ export function TopicEditor({
       controller.abort();
     };
   }, [query, ready, requestKey, topic]);
-  const [knownTags, setKnownTags] = useState<string[]>(tags);
-  useEffect(() => {
-    const controller = new AbortController();
-    api("/tags", "GET", undefined, { signal: controller.signal })
-      .then((rows: { name: string }[]) => {
-        if (!controller.signal.aborted)
-          setKnownTags(rows.map((row) => row.name));
-      })
-      .catch(() => {}); // Loaded topic tags remain available if the optional lookup fails.
-    return () => controller.abort();
-  }, []);
   const submissionKey = useRef<string | null>(null);
   function move(i: number, offset: number) {
     const copy = [...materials];
@@ -240,7 +229,7 @@ export function TopicEditor({
             setDraft={setDraft}
             error={tagError}
             setError={setTagError}
-            suggestions={knownTags}
+            suggestions={tags}
           />
           <label htmlFor="material-first">{translate("materials")}</label>
           <div className="material-editor">

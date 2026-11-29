@@ -19,6 +19,36 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwind(),
       {
+        name: "desktop-auth-preload",
+        apply: "build",
+        transformIndexHtml: {
+          order: "post",
+          handler(_html, { bundle }) {
+            if (legacy || !bundle) return;
+            const auth = Object.values(bundle).find(
+              (entry) =>
+                entry.type === "chunk" &&
+                entry.moduleIds.some((id) => id.endsWith("/src/firebase.ts")),
+            );
+            if (!auth) return;
+            return [
+              {
+                tag: "link",
+                injectTo: "head",
+                attrs: {
+                  rel: "preload",
+                  as: "script",
+                  crossorigin: "anonymous",
+                  media: "(min-width: 900px) and (pointer: fine)",
+                  fetchpriority: "low",
+                  href: `/${auth.fileName}`,
+                },
+              },
+            ];
+          },
+        },
+      },
+      {
         name: "build-info",
         apply: "build",
         generateBundle() {
@@ -56,6 +86,6 @@ export default defineConfig(({ mode }) => {
         }),
       },
     },
-    build: { outDir: "dist", emptyOutDir: true },
+    build: { outDir: "dist", emptyOutDir: true, manifest: true },
   };
 });

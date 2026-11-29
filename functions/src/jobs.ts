@@ -51,15 +51,14 @@ export async function processJob(id: string, transport?: typeof fetch) {
     retryAfter = 0;
   try {
     const sync = new CalendarSync(claim.uid, transport, claim.generation);
+    const periodic = claim.type === "reconcile" && claim.fullOutbound === false;
     if (claim.type !== "outbound")
-      await sync.inbound(claim.resetCursor === true);
+      await sync.inbound(claim.resetCursor === true, periodic);
     if (claim.type !== "inbound") {
       const targeted =
         claim.type === "outbound"
           ? (claim.scheduleIds ?? undefined)
           : undefined;
-      const periodic =
-        claim.type === "reconcile" && claim.fullOutbound === false;
       try {
         await sync.freeBusy(targeted, periodic);
       } finally {
