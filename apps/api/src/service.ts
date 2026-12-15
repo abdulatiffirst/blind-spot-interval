@@ -253,7 +253,7 @@ export async function createTopic(
   getExternal?: (manual?: string, duration?: number) => Promise<Busy[]>,
   guard?: MutationGuard,
 ) {
-  if (idempotencyKey && getExternal) {
+  if (idempotencyKey && getExternal && !guard) {
     const [existing] =
       await sql`SELECT id FROM topics WHERE user_id=${user} AND idempotency_key=${idempotencyKey}`;
     if (existing) return details(user, existing.id);
