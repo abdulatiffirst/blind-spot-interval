@@ -441,9 +441,13 @@ export async function outbound(
     `;
   }
 }
-export async function inbound(user: string) {
-  const c = await ensureCalendar(user);
+export async function inbound(
+  user: string,
+  expectedGeneration?: number,
+) {
+  const c = await ensureCalendar(user, expectedGeneration);
   if (!c) return;
+  const generation = Number(c.generation);
   const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
   const token = c.sync_token;
   let page: string | undefined;
@@ -457,15 +461,16 @@ export async function inbound(user: string) {
     });
     let data: any;
     try {
-      data = await google(user, `${path}?${query}`);
+      data = await google(user, `${path}?${query}`, {}, generation);
     } catch (e: any) {
       if (e.status === 410 && token) {
-        await sql`UPDATE calendar_connections SET sync_token=null WHERE user_id=${user}`;
-        return inbound(user);
+        await sql`UPDATE calendar_connections SET sync_token=null WHERE user=${user} AND connected AND generation=${generation}`;
+        return inbound(user, generation);
       }
       throw e;
     }
     for (const event of data.items ?? []) {
+      if (!(await activeGeneration(user, generation))) return;
       const [mapping] =
         await sql`SELECT e.*,s.topic_id,s.status,s.scheduled_at,s.duration,s.ideal_due_at,t.importance FROM calendar_events e JOIN review_schedules s ON s.id=e.schedule_id JOIN topics t ON t.id=s.topic_id WHERE e.google_event_id=${event.id} AND t.user_id=${user}`;
       if (
@@ -477,12 +482,14 @@ export async function inbound(user: string) {
       if (event.status === "cancelled") {
         await sql.begin(async (tx) => {
           await lock(tx, user);
+          const [active] = await tx`
+            SELECT connected,generation FROM calendar_connections
+             WHERE user_id=${user} FOR SHARE
+          `;
+          if (!active?.connected || Number(active.generation) !== generation) return;
           const [current] =
             await tx`SELECT * FROM calendar_events WHERE schedule_id=${mapping.schedule_id} FOR UPDATE`;
-          if (
-            current.google_event_id !== event.id ||
-            current.sync_status === "blocked"
-          )
+          if (!current || current.google_event_id !== event.id || current.sync_status === "blocked")
             return;
           const count =
             current.last_deleted_at &&
@@ -490,8 +497,8 @@ export async function inbound(user: string) {
               ? current.deletion_count + 1
               : 1;
           if (count >= 3) {
-            await tx`UPDATE calendar_events SET sync_status='blocked',deletion_count=${count} WHERE schedule_id=${mapping.schedule_id}`;
-            await tx`UPDATE review_schedules SET adjustment_reason='Google event deleted repeatedly. External recreation paused; reconnect or resync after resolving the conflict.' WHERE id=${mapping.schedule_id}`;
+            await tx`UPDATE calendar_events SET sync_status='blocked',deletion_count=${count} WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+            await tx`UPDATE review_schedules SET adjustment_reason='Google event deleted repeatedly. External recreation paused; reconnect or resync after resolving the conflict.' WHERE id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
             return;
           }
           const p = await preferences(user, tx);
@@ -514,9 +521,10 @@ export async function inbound(user: string) {
             busy,
             completedToday: await completedReviewsToday(user, p, now, tx),
           });
-          await tx`UPDATE review_schedules SET scheduled_at=${choice.start},mode='automatic',adjustment_reason='Deleted Google event automatically rescheduled' WHERE id=${mapping.schedule_id}`;
-          await tx`UPDATE calendar_events SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},etag=null,sync_status='pending',deletion_count=${count},last_deleted_at=now() WHERE schedule_id=${mapping.schedule_id}`;
-          await enqueue(tx, user);
+          await tx`UPDATE review_schedules SET scheduled_at=${choice.start},mode='automatic',adjustment_reason='Deleted Google event automatically rescheduled' WHERE id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+          await tx`UPDATE calendar_events SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},etag=null,sync_status='pending',deletion_count=${count},last_deleted_at=now() WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+          await tx`UPDATE topics SET next_review_at=${choice.start} WHERE id=${mapping.topic_id} AND user_id=${user}`;
+          await enqueue(tx, user, "outbound", `calendar-deleted:${mapping.schedule_id}:${generation}`, generation);
         });
       } else if (event.start?.dateTime && event.end?.dateTime) {
         if (
@@ -526,7 +534,7 @@ export async function inbound(user: string) {
           Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime) ===
             mapping.duration * 60000
         ) {
-          await sql`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id}`;
+          await sql`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
           continue;
         }
         const at = new Date(event.start.dateTime),
@@ -536,15 +544,21 @@ export async function inbound(user: string) {
         if (duration < 5 || duration > 180) continue;
         await sql.begin(async (tx) => {
           await lock(tx, user);
+          const [active] = await tx`
+            SELECT connected,generation FROM calendar_connections
+             WHERE user_id=${user} FOR SHARE
+          `;
+          if (!active?.connected || Number(active.generation) !== generation) return;
           await tx`UPDATE review_schedules SET scheduled_at=${at},duration=${duration},mode='manual',adjustment_reason='Moved in Google Calendar' WHERE id=${mapping.schedule_id} AND status='pending'`;
-          await tx`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id}`;
+          await tx`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+          await tx`UPDATE topics SET next_review_at=${at} WHERE id=${mapping.topic_id} AND user_id=${user}`;
         });
       }
     }
     page = data.nextPageToken;
     nextToken = data.nextSyncToken ?? nextToken;
   } while (page);
-  await sql`UPDATE calendar_connections SET sync_token=${nextToken ?? token},last_sync_at=now(),error=null WHERE user_id=${user}`;
+  await sql`UPDATE calendar_connections SET sync_token=${nextToken ?? token},last_sync_at=now(),error=null WHERE user_id=${user} AND connected AND generation=${generation}`;
 }
 export async function renewWatch(user: string) {
   if (!process.env.WEBHOOK_ORIGIN) return;
