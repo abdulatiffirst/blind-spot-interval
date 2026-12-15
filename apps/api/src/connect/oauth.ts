@@ -496,6 +496,7 @@ export function oauth(settings: Config) {
       !credential ||
       !client.secretHash ||
       !/^[0-9a-f]{64}$/.test(client.secretHash) ||
+      !client.info.client_secret_expires_at ||
       clientSecretExpired(client)
     )
       return false;
