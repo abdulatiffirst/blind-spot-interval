@@ -24,7 +24,8 @@ The database value and API environment value must match. Do not create an additi
 
 In Supabase Dashboard → Authentication → Sign In / Providers → Google:
 
-- Enable Google.
+- Enable Google only. Disable Email/Password, phone, anonymous and any other sign-in providers.
+- The database trigger also rejects any Auth user whose provider is not Google, so dashboard settings are not the only enforcement layer.
 - Configure the Google OAuth Client ID and Client Secret.
 - In Google Cloud Console, add the Supabase-provided callback URL as an authorized redirect URI.
 - In Supabase Auth URL Configuration, add the exact app origin to the allowed redirect URLs (for local development and the eventual production origin).
