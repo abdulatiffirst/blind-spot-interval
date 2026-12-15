@@ -34,6 +34,8 @@ export function decrypt(value: string) {
   );
 }
 export const appOrigin = () =>
-  process.env.APP_ORIGIN ?? "http://localhost:5173";
-export const apiOrigin = () =>
-  process.env.API_ORIGIN ?? "http://localhost:3001";
+  process.env.APP_ORIGIN ??
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:5173");
+export const apiOrigin = () => process.env.API_ORIGIN ?? appOrigin();
