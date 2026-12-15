@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-const info = (...args: unknown[]) => console.info(...args);
 import {
   connectApprovalModes,
   connectPlatformsForRedirects,
@@ -18,6 +17,8 @@ import {
   mcpAuthRouter,
 } from "@modelcontextprotocol/sdk/server/auth/router.js";
 import { InvalidTokenError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+
+const info = (...args: unknown[]) => console.info(...args);
 import { hash as digest } from "../security.ts";
 import { preview } from "./preview.ts";
 import { fail } from "../service.ts";
