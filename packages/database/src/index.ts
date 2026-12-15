@@ -6,7 +6,7 @@ const connectionString =
   process.env.DATABASE_URL ??
   "postgres://blindspot:blindspot@localhost:5432/blindspot";
 const configuredPoolSize = Number(
-  process.env.DATABASE_POOL_SIZE ?? (process.env.VERCEL ? "1" : "10"),
+  process.env.DATABASE_POOL_SIZE ?? (process.env.VERCEL ? "2" : "10"),
 );
 if (
   !Number.isInteger(configuredPoolSize) ||
