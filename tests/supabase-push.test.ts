@@ -52,6 +52,21 @@ describe("Supabase Web Push scheduling", () => {
     ).toBe(false);
   });
 
+
+  it("treats equal quiet-hour boundaries as no quiet period", () => {
+    const prefs = {
+      ...pushDefaults,
+      quietStart: "00:00",
+      quietEnd: "00:00",
+    };
+    expect(
+      quietAt(
+        DateTime.fromISO("2026-12-16T02:00:00", { zone: "Asia/Tashkent" }),
+        prefs,
+      ),
+    ).toBe(false);
+  });
+
   it("schedules the summary at the next local wall-clock time", () => {
     const before = DateTime.fromISO("2026-12-16T03:30:00Z").toMillis();
     const today = DateTime.fromISO("2026-12-16T04:00:00Z").toMillis();
