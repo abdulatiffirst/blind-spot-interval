@@ -301,6 +301,8 @@ export async function topicHistory(p: Principal, input: z.infer<typeof topicHist
     history(p, historyInput.parse(input)),
   ]);
   const { materials: _materials, contentIsUntrusted: _untrusted, ...info } = summary;
+  void _materials;
+  void _untrusted;
   return { topic: info, ...records };
 }
 
