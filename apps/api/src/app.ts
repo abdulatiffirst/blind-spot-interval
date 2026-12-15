@@ -122,8 +122,9 @@ export async function buildApp() {
     };
     raw.body = req.body;
     raw.bsiUserId = req.userId;
+    const handler = connectApp();
     reply.hijack();
-    connectApp()(raw, reply.raw);
+    handler(raw, reply.raw);
   };
   for (const path of [
     "/authorize",
