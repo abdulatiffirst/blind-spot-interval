@@ -490,6 +490,99 @@ export async function outbound(
     `;
   }
 }
+async function handleCalendarEventDeletion(
+  user: string,
+  mapping: any,
+  eventId: string,
+  generation: number,
+) {
+  await sql.begin(async (tx) => {
+    await lock(tx, user);
+    const [active] = await tx`
+      SELECT connected,generation FROM calendar_connections
+       WHERE user_id=${user} FOR SHARE
+    `;
+    if (!active?.connected || Number(active.generation) !== generation) return;
+    const [current] = await tx`
+      SELECT * FROM calendar_events
+       WHERE schedule_id=${mapping.schedule_id}
+       FOR UPDATE
+    `;
+    if (
+      !current ||
+      current.google_event_id !== eventId ||
+      current.sync_status === "blocked"
+    )
+      return;
+    const count =
+      current.last_deleted_at &&
+      Date.now() - new Date(current.last_deleted_at).getTime() < 86400000
+        ? current.deletion_count + 1
+        : 1;
+    if (count >= 3) {
+      await tx`
+        UPDATE calendar_events
+           SET sync_status='blocked',deletion_count=${count}
+         WHERE schedule_id=${mapping.schedule_id}
+      `;
+      await tx`
+        UPDATE review_schedules
+           SET adjustment_reason='Google event deleted repeatedly. External recreation paused; reconnect or resync after resolving the conflict.'
+         WHERE id=${mapping.schedule_id}
+      `;
+      return;
+    }
+    const p = await preferences(user, tx);
+    const busy = await availability(user, tx, mapping.schedule_id);
+    if (mapping.scheduled_at)
+      busy.push({
+        start: new Date(mapping.scheduled_at).toISOString(),
+        end: new Date(
+          new Date(mapping.scheduled_at).getTime() + mapping.duration * 60000,
+        ).toISOString(),
+        external: true,
+      });
+    const now = new Date();
+    const choice = schedule({
+      ideal: new Date(mapping.ideal_due_at),
+      now,
+      duration: mapping.duration,
+      preferences: p,
+      busy,
+      completedToday: await completedReviewsToday(user, p, now, tx),
+    });
+    await tx`
+      UPDATE review_schedules
+         SET scheduled_at=${choice.start},
+             mode='automatic',
+             adjustment_reason='Deleted Google event automatically rescheduled'
+       WHERE id=${mapping.schedule_id}
+         AND status='pending'
+    `;
+    await tx`
+      UPDATE calendar_events
+         SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},
+             etag=NULL,
+             sync_status='pending',
+             deletion_count=${count},
+             last_deleted_at=now()
+       WHERE schedule_id=${mapping.schedule_id}
+    `;
+    await tx`
+      UPDATE topics
+         SET next_review_at=${choice.start}
+       WHERE id=${mapping.topic_id} AND user_id=${user}
+    `;
+    await enqueue(
+      tx,
+      user,
+      "outbound",
+      `calendar-deleted:${mapping.schedule_id}:${generation}`,
+      generation,
+    );
+  });
+}
+
 export async function inbound(
   user: string,
   expectedGeneration?: number,
@@ -499,6 +592,8 @@ export async function inbound(
   const generation = Number(c.generation);
   const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
   const token = c.sync_token;
+  const fullSync = !token;
+  const seen = new Set<string>();
   let page: string | undefined;
   let nextToken: string | undefined;
   do {
@@ -520,6 +615,7 @@ export async function inbound(
     }
     for (const event of data.items ?? []) {
       if (!(await activeGeneration(user, generation))) return;
+      if (event.id) seen.add(String(event.id));
       const [mapping] =
         await sql`SELECT e.*,s.topic_id,s.status,s.scheduled_at,s.duration,s.ideal_due_at,t.importance FROM calendar_events e JOIN review_schedules s ON s.id=e.schedule_id JOIN topics t ON t.id=s.topic_id WHERE e.google_event_id=${event.id} AND t.user_id=${user}`;
       if (
@@ -529,52 +625,12 @@ export async function inbound(
       )
         continue;
       if (event.status === "cancelled") {
-        await sql.begin(async (tx) => {
-          await lock(tx, user);
-          const [active] = await tx`
-            SELECT connected,generation FROM calendar_connections
-             WHERE user_id=${user} FOR SHARE
-          `;
-          if (!active?.connected || Number(active.generation) !== generation) return;
-          const [current] =
-            await tx`SELECT * FROM calendar_events WHERE schedule_id=${mapping.schedule_id} FOR UPDATE`;
-          if (!current || current.google_event_id !== event.id || current.sync_status === "blocked")
-            return;
-          const count =
-            current.last_deleted_at &&
-            Date.now() - new Date(current.last_deleted_at).getTime() < 86400000
-              ? current.deletion_count + 1
-              : 1;
-          if (count >= 3) {
-            await tx`UPDATE calendar_events SET sync_status='blocked',deletion_count=${count} WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
-            await tx`UPDATE review_schedules SET adjustment_reason='Google event deleted repeatedly. External recreation paused; reconnect or resync after resolving the conflict.' WHERE id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
-            return;
-          }
-          const p = await preferences(user, tx);
-          const busy = await availability(user, tx, mapping.schedule_id);
-          if (mapping.scheduled_at)
-            busy.push({
-              start: new Date(mapping.scheduled_at).toISOString(),
-              end: new Date(
-                new Date(mapping.scheduled_at).getTime() +
-                  mapping.duration * 60000,
-              ).toISOString(),
-              external: true,
-            });
-          const now = new Date();
-          const choice = schedule({
-            ideal: new Date(mapping.ideal_due_at),
-            now,
-            duration: mapping.duration,
-            preferences: p,
-            busy,
-            completedToday: await completedReviewsToday(user, p, now, tx),
-          });
-          await tx`UPDATE review_schedules SET scheduled_at=${choice.start},mode='automatic',adjustment_reason='Deleted Google event automatically rescheduled' WHERE id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
-          await tx`UPDATE calendar_events SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},etag=null,sync_status='pending',deletion_count=${count},last_deleted_at=now() WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
-          await tx`UPDATE topics SET next_review_at=${choice.start} WHERE id=${mapping.topic_id} AND user_id=${user}`;
-          await enqueue(tx, user, "outbound", `calendar-deleted:${mapping.schedule_id}:${generation}`, generation);
-        });
+        await handleCalendarEventDeletion(
+          user,
+          mapping,
+          event.id,
+          generation,
+        );
       } else if (event.start?.dateTime && event.end?.dateTime) {
         if (
           mapping.scheduled_at &&
@@ -607,6 +663,28 @@ export async function inbound(
     page = data.nextPageToken;
     nextToken = data.nextSyncToken ?? nextToken;
   } while (page);
+  if (fullSync) {
+    const missing = await sql`
+      SELECT e.*,s.topic_id,s.status,s.scheduled_at,s.duration,s.ideal_due_at,t.importance
+        FROM calendar_events e
+        JOIN review_schedules s ON s.id=e.schedule_id
+        JOIN topics t ON t.id=s.topic_id
+       WHERE t.user_id=${user}
+         AND s.status='pending'
+         AND e.sync_status='synced'
+    `;
+    for (const mapping of missing) {
+      if (!seen.has(String(mapping.google_event_id))) {
+        if (!(await activeGeneration(user, generation))) return;
+        await handleCalendarEventDeletion(
+          user,
+          mapping,
+          String(mapping.google_event_id),
+          generation,
+        );
+      }
+    }
+  }
   await sql`UPDATE calendar_connections SET sync_token=${nextToken ?? token},last_sync_at=now(),error=null WHERE user_id=${user} AND connected AND generation=${generation}`;
 }
 export async function renewWatch(
