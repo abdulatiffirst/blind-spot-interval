@@ -308,15 +308,32 @@ export async function buildApp() {
           .refine((v) => Date.parse(v) > Date.now(), "Choose a future time"),
       })
       .parse(req.body);
+    const scheduleId = (req.params as any).scheduleId;
+    const [current] = await sql`
+      select s.duration from review_schedules s
+      join topics t on t.id=s.topic_id
+      where s.id=${scheduleId} and t.user_id=${req.userId}
+    `;
+    if (!current) service.fail(404, "Review not found");
+    const external = await google.primaryBusy(req.userId, q.scheduledAt, current.duration);
     await service.reschedule(
       req.userId,
-      (req.params as any).scheduleId,
+      scheduleId,
       new Date(q.scheduledAt),
+      { external },
     );
     return { ok: true };
   });
   app.post("/api/v1/reviews/:scheduleId/reset-auto", async (req) => {
-    await service.reschedule(req.userId, (req.params as any).scheduleId);
+    const scheduleId = (req.params as any).scheduleId;
+    const [current] = await sql`
+      select s.duration from review_schedules s
+      join topics t on t.id=s.topic_id
+      where s.id=${scheduleId} and t.user_id=${req.userId}
+    `;
+    if (!current) service.fail(404, "Review not found");
+    const external = await google.primaryBusy(req.userId, undefined, current.duration);
+    await service.reschedule(req.userId, scheduleId, undefined, { external });
     return { ok: true };
   });
   app.get("/api/v1/schedule/preview", async (req) => {
