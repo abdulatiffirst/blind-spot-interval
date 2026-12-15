@@ -251,6 +251,17 @@ export async function buildApp() {
       }),
     };
   });
+  app.get("/api/v1/calendar/connect-url", async (req, reply) => {
+    const auth = await google.authorize("calendar", req.userId);
+    reply.setCookie("bs_calendar_oauth", auth.state, {
+      path: "/api/v1",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 600,
+    });
+    return { url: auth.url };
+  });
   app.get("/api/v1/calendar/connect", async (req, reply) => {
     const auth = await google.authorize("calendar", req.userId);
     reply.setCookie("bs_calendar_oauth", auth.state, {
