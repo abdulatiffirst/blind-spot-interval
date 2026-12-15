@@ -252,3 +252,58 @@ Before production deployment, verify all of the following:
 - Vercel preview smoke tests and production smoke tests.
 
 Keep Firebase production intact until the Supabase/Vercel application has passed these checks.
+
+
+## 8. Free-tier constraints and operational risks
+
+The target is to avoid recurring infrastructure charges, not to assume unlimited free operation.
+
+### Supabase Free
+
+Current documented Free-plan allowances include:
+
+- 500 MB database size per project.
+- 5 GB egress.
+- 1 GB Storage.
+- 50,000 monthly active users.
+- 500,000 Edge Function invocations.
+- 2 million Realtime messages and 200 peak connections.
+
+Supabase can pause Free projects after a seven-day period of insufficient user database activity. The project can be resumed for up to 90 days after pausing. Do not assume that an internal cron job alone guarantees that the project will never pause.
+
+Free-plan projects do not receive automatic daily database backups. Maintain regular logical exports using the Supabase CLI `db dump` command and use the application's data export as an additional recovery copy. A downloaded export must be stored somewhere outside the Supabase project.
+
+Useful documentation:
+
+- [Supabase Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Supabase database backups](https://supabase.com/docs/guides/platform/backups)
+- [Supabase billing and quotas](https://supabase.com/docs/guides/platform/billing-on-supabase)
+
+### Vercel Hobby
+
+The connected Vercel team is on the Hobby plan. Current documented allowances include:
+
+- 1 million Function invocations per month.
+- 4 active CPU hours.
+- 360 GB-hours of provisioned memory.
+- Up to 100 deployments per day.
+- A 60-second maximum function duration without Fluid Compute; 300 seconds with Fluid Compute.
+
+The current API function is configured for a 60-second maximum, so it does not depend on the longer Fluid Compute limit.
+
+Hobby is intended for personal, non-commercial use. It is appropriate only while Blind Spot Interval remains a personal application. If it becomes a commercial service, reassess the hosting plan or move to a provider whose free tier permits that use.
+
+Useful documentation:
+
+- [Vercel Hobby plan](https://vercel.com/docs/plans/hobby)
+- [Vercel Function limits](https://vercel.com/docs/functions/limitations)
+- [Vercel Function usage and pricing](https://vercel.com/docs/functions/usage-and-pricing)
+
+### Other components
+
+- Google OAuth and Calendar API usage is subject to Google's quotas and policies; monitor quota consumption.
+- Web Push uses VAPID and browser push services; no separate hosting service is required.
+- A custom domain, if purchased, is a separate cost.
+- No paid Supabase, Vercel or third-party service has been activated as part of this migration.
+
+Recheck current plan limits before production launch and periodically afterwards. Free-tier quotas and terms can change.
