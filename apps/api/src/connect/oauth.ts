@@ -43,7 +43,6 @@ const clientAuthMethod = z.enum(clientAuthMethods);
 const registrationSeconds = 180 * 86400;
 const accessSeconds = 600;
 const refreshMillis = 30 * 86400_000;
-const grantMillis = 90 * 86400_000;
 const expiryNoticeMillis = 30 * 86400_000;
 const codeMillis = 120_000;
 const maxEncodedState = 6000;
