@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { User } from "firebase/auth";
 import { api } from "./api";
-import { reauthenticateGoogle, signInErrorMessage } from "./firebase";
+import { usesSupabase } from "./auth-mode";
 import { translate, type MessageKey } from "./i18n";
 import { Button, Dialog } from "./ui";
 
@@ -21,9 +21,18 @@ export function DeleteAccount({
     setError(undefined);
     try {
       try {
-        await reauthenticateGoogle(user);
+        if (usesSupabase) {
+          const auth = await import("./supabase-auth");
+          await auth.reauthenticateGoogle(user as unknown as auth.AuthIdentity);
+        } else {
+          const auth = await import("./firebase");
+          await auth.reauthenticateGoogle(user);
+        }
       } catch (failure) {
-        setError(signInErrorMessage(failure));
+        const auth = usesSupabase
+          ? await import("./supabase-auth")
+          : await import("./firebase");
+        setError(auth.signInErrorMessage(failure));
         return;
       }
       try {
