@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml: {
           order: "post",
           handler(_html, { bundle }) {
-            if (legacy || !bundle) return;
+            if (legacy || supabase || !bundle) return;
             const auth = Object.values(bundle).find(
               (entry) =>
                 entry.type === "chunk" &&
@@ -83,10 +83,17 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api": apiTarget ?? functionsProxy,
-        ...(supabase ? {\n          "^/((authorize|token|revoke|register)([/?]|$)|\\\\.well-known/oauth-)": "http://127.0.0.1:3001",\n        } : !legacy && {
-          "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
-            functionsProxy,
-        }),
+        ...(supabase
+          ? {
+              "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
+                "http://127.0.0.1:3001",
+            }
+          : !legacy
+            ? {
+                "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
+                  functionsProxy,
+              }
+            : {}),
       },
     },
     build: { outDir: "dist", emptyOutDir: true, manifest: true },
