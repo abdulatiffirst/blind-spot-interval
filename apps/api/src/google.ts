@@ -262,6 +262,13 @@ export async function google(
     });
   return r.status === 204 ? null : (r.json() as Promise<any>);
 }
+async function activeGeneration(user: string, generation: number) {
+  const [row] = await sql`
+    SELECT user_id FROM calendar_connections
+     WHERE user_id=${user} AND connected AND generation=${generation}
+  `;
+  return !!row;
+}
 const escapeDescription = (value: string) =>
   value
     .replaceAll("&", "&amp;")
@@ -274,20 +281,40 @@ export function eventDescription(
 ) {
   return `Study materials:\n${materials.map((m) => "• " + escapeDescription(m.text)).join("\n")}\n\nTags: ${tags.map(escapeDescription).join(", ")}\nImportance: ${topic.importance ?? "Not set"}/5\n\nOpen Blind Spot Interval to review and rate your recall:\n${appOrigin()}/?review=${topic.id}`;
 }
-export async function ensureCalendar(user: string) {
-  const [c] =
-    await sql`SELECT * FROM calendar_connections WHERE user_id=${user} AND connected`;
+export async function ensureCalendar(
+  user: string,
+  expectedGeneration?: number,
+) {
+  const [c] = await sql`
+    SELECT *
+      FROM calendar_connections
+     WHERE user_id=${user}
+       AND connected
+       AND (${expectedGeneration ?? null}::bigint IS NULL
+         OR generation=${expectedGeneration ?? null}::bigint)
+  `;
   if (!c) return null;
   if (c.calendar_id) return c;
-  const created = await google(user, "calendars", {
-    method: "POST",
-    body: {
-      summary: "Blind Spot Interval",
-      description: "Knowledge reviews managed by Blind Spot Interval",
+  const generation = Number(c.generation);
+  const created = await google(
+    user,
+    "calendars",
+    {
+      method: "POST",
+      body: {
+        summary: "Blind Spot Interval",
+        description: "Knowledge reviews managed by Blind Spot Interval",
+      },
     },
-  });
-  await sql`UPDATE calendar_connections SET calendar_id=${created.id} WHERE user_id=${user}`;
-  return { ...c, calendar_id: created.id };
+    generation,
+  );
+  const [updated] = await sql`
+    UPDATE calendar_connections
+       SET calendar_id=${created.id}
+     WHERE user_id=${user} AND connected AND generation=${generation}
+    RETURNING user_id
+  `;
+  return updated ? { ...c, calendar_id: created.id } : null;
 }
 export async function outbound(user: string) {
   const c = await ensureCalendar(user);
@@ -516,26 +543,45 @@ export async function primaryBusy(
   user: string,
   manual?: string,
   duration?: number,
+  expectedGeneration?: number,
 ) {
-  const [c] =
-    await sql`SELECT user_id FROM calendar_connections WHERE user_id=${user} AND connected`;
+  const [c] = await sql`
+    SELECT generation FROM calendar_connections
+     WHERE user_id=${user} AND connected
+       AND (${expectedGeneration ?? null}::bigint IS NULL
+         OR generation=${expectedGeneration ?? null}::bigint)
+  `;
   if (!c) return [];
+  const generation = Number(c.generation);
   return primaryAvailability(
-    (path, options) => google(user, path, options),
+    (path, options) => google(user, path, options, generation),
     manual,
     duration,
   );
 }
-export async function refreshAvailability(user: string) {
-  const [connected] =
-    await sql`SELECT user_id FROM calendar_connections WHERE user_id=${user} AND connected`;
+export async function refreshAvailability(
+  user: string,
+  expectedGeneration?: number,
+) {
+  const [connected] = await sql`
+    SELECT generation FROM calendar_connections
+     WHERE user_id=${user} AND connected
+       AND (${expectedGeneration ?? null}::bigint IS NULL
+         OR generation=${expectedGeneration ?? null}::bigint)
+  `;
   if (!connected) return;
+  const generation = Number(connected.generation);
   const external = await primaryAvailability((path, options) =>
-    google(user, path, options),
+    google(user, path, options, generation),
   );
   const now = new Date();
   await sql.begin(async (tx) => {
     await lock(tx, user);
+    const [current] = await tx`
+      SELECT connected,generation FROM calendar_connections
+       WHERE user_id=${user} FOR SHARE
+    `;
+    if (!current?.connected || Number(current.generation) !== generation) return;
     const p = await preferences(user, tx);
     const completedToday = await completedReviewsToday(user, p, now, tx);
     const rows =
