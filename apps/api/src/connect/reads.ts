@@ -303,3 +303,274 @@ export async function topicHistory(p: Principal, input: z.infer<typeof topicHist
   const { materials: _materials, contentIsUntrusted: _untrusted, ...info } = summary;
   return { topic: info, ...records };
 }
+
+
+const analysisLimit = 200;
+type AnalysisInput = z.infer<typeof statsInput>;
+type Analysis = Awaited<ReturnType<typeof analysis>>;
+
+function matchesTags(topic: any, first?: string, second?: string) {
+  const names = (topic.tags ?? []).map((v: string) => v.toLocaleLowerCase());
+  return (!first || names.includes(first.toLocaleLowerCase())) &&
+    (!second || names.includes(second.toLocaleLowerCase()));
+}
+function analysisDates(timezone: string, start?: string, end?: string, now = DateTime.now().setZone(timezone)) {
+  const to = end
+    ? DateTime.fromISO(end, { zone: timezone }).startOf("day").plus({ days: 1 })
+    : now.startOf("day").plus({ days: 1 });
+  const from = start
+    ? DateTime.fromISO(start, { zone: timezone }).startOf("day")
+    : to.minus({ days: 30 });
+  if (!from.isValid || !to.isValid || from >= to || to.diff(from, "days").days > 366)
+    fail(400, "Select a valid range of at most 366 days");
+  return { from, to };
+}
+async function sampleRows(query: Promise<any[]>, totalsOnly = false) {
+  if (totalsOnly) {
+    const rows = await query;
+    return rows.length > analysisLimit
+      ? { items: [] as any[], complete: false }
+      : { items: rows, complete: true };
+  }
+  const rows = await query;
+  return { items: rows.slice(0, analysisLimit), complete: rows.length <= analysisLimit };
+}
+async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { limit?: number }, totalsOnly = false) {
+  const uid = p.uid;
+  const pref = await service.preferences(uid);
+  const now = DateTime.now().setZone(pref.timezone);
+  const { from, to } = analysisDates(pref.timezone, input.start, input.end, now);
+  let selected: any[] | null = null;
+  if (input.topicId) {
+    selected = await sql`
+      select t.*,
+        coalesce((select json_agg(g.name order by g.name)
+          from topic_tags tt join tags g on g.id=tt.tag_id where tt.topic_id=t.id),'[]'::json) as tags
+      from topics t where t.user_id=${uid} and t.id=${input.topicId} limit 1
+    `;
+    if (!selected.length) fail(404, "Topic not found");
+  }
+  const topicQuery = selected
+    ? Promise.resolve(selected)
+    : sql`
+        select t.*,
+          coalesce((select json_agg(g.name order by g.name)
+            from topic_tags tt join tags g on g.id=tt.tag_id where tt.topic_id=t.id),'[]'::json) as tags
+        from topics t where t.user_id=${uid}
+        order by t.created_at desc,t.id desc limit ${analysisLimit + 1}
+      `;
+  const historyQuery = sql`
+    select l.id,l.topic_id,l.completed_at,l.original_rating,l.corrected_at,l.fsrs_log,l.new_state
+    from review_logs l join topics t on t.id=l.topic_id
+    where t.user_id=${uid}
+      and l.completed_at>=${from.toUTC().toJSDate()}
+      and l.completed_at<${to.toUTC().toJSDate()}
+      and (${input.topicId ?? null}::text is null or l.topic_id=${input.topicId ?? null})
+    order by l.completed_at desc,l.id desc limit ${analysisLimit + 1}
+  `;
+  const scheduleQuery = sql`
+    select s.id,s.topic_id,s.scheduled_at,s.duration,s.status,s.mode,s.adjustment_reason
+    from review_schedules s join topics t on t.id=s.topic_id
+    where t.user_id=${uid} and s.status='pending' and s.scheduled_at is not null
+      and (${input.topicId ?? null}::text is null or s.topic_id=${input.topicId ?? null})
+    order by s.scheduled_at,s.id limit ${analysisLimit + 1}
+  `;
+  const [topicSample, historySample, scheduleSample] = await Promise.all([
+    sampleRows(topicQuery, totalsOnly),
+    sampleRows(historyQuery),
+    sampleRows(scheduleQuery, totalsOnly),
+  ]);
+  const joined = new Map(topicSample.items.map((t: any) => [t.id, t]));
+  const missing = [...historySample.items, ...scheduleSample.items]
+    .map((r: any) => r.topic_id)
+    .filter((id: string) => !joined.has(id));
+  if (missing.length) {
+    const extra = await sql`
+      select t.*,
+        coalesce((select json_agg(g.name order by g.name)
+          from topic_tags tt join tags g on g.id=tt.tag_id where tt.topic_id=t.id),'[]'::json) as tags
+      from topics t where t.user_id=${uid} and t.id=any(${sql.array([...new Set(missing)], 1009)}::text[])
+    `;
+    for (const row of extra) joined.set(row.id, row);
+  }
+  const filter = (t: any) => matchesTags(t, input.tag, input.subject);
+  const included = (row: any) => {
+    const t = joined.get(row.topic_id);
+    return t && filter(t);
+  };
+  const reviews = historySample.items
+    .filter(included)
+    .filter((r: any) => Number.isInteger(r.original_rating) && r.original_rating >= 1 && r.original_rating <= 5);
+  const waiting = scheduleSample.items
+    .filter(included)
+    .filter((r: any) => joined.get(r.topic_id)?.status === "active");
+  const byTopic = new Map<string, any[]>();
+  for (const review of reviews) {
+    if (!byTopic.has(review.topic_id)) byTopic.set(review.topic_id, []);
+    byTopic.get(review.topic_id)!.push(review);
+  }
+  return {
+    pref,
+    now,
+    from,
+    to,
+    topics: topicSample.items.filter(filter),
+    joined,
+    reviews,
+    waiting,
+    byTopic,
+    coverage: {
+      topicsComplete: topicSample.complete,
+      historyComplete: historySample.complete,
+      scheduleComplete: scheduleSample.complete,
+      scanLimitPerCollection: analysisLimit,
+      sampledReviews: reviews.length,
+      oldestSampledCompletion: reviews.at(-1)?.completed_at ?? null,
+      latestSampledCompletion: reviews[0]?.completed_at ?? null,
+    },
+  };
+}
+export function prioritize(topicRow: any, recent: any[], pendingReview: any, now: DateTime) {
+  const ratings = recent.slice(0, 5).map((r) => r.original_rating as number);
+  const low = ratings.filter((v) => v <= 2).length;
+  const declining = ratings.length >= 3 && ratings[0] <= ratings[ratings.length - 1] - 2;
+  const overdue = !!pendingReview?.scheduled_at && Date.parse(pendingReview.scheduled_at) < now.toMillis();
+  const inactive = !!recent[0] && now.toMillis() - Date.parse(recent[0].completed_at) >= 30 * 86400_000;
+  const knowledgeScore = (ratings[0] <= 2 ? 4 : 0) + (low >= 2 ? 3 : 0) + (declining ? 2 : 0);
+  return {
+    topicId: topicRow.id,
+    title: topicRow.title,
+    latestRating: ratings[0] ?? null,
+    recentRatings: ratings,
+    reviewedInPeriod: recent.length,
+    nextReview: scheduleSummary(pendingReview),
+    dataSufficiency: ratings.length >= 3 ? "three_or_more" : ratings.length ? "limited" : "unreviewed_in_sample",
+    knowledgeReasons: [
+      ...(ratings[0] <= 2 ? ["latest_rating_at_most_2"] : []),
+      ...(low >= 2 ? ["at_least_two_low_ratings_in_last_five"] : []),
+      ...(declining ? ["rating_declined_by_two_or_more"] : []),
+    ],
+    schedulingReasons: [
+      ...(overdue ? ["review_overdue"] : []),
+      ...(inactive ? ["last_observed_review_at_least_30_days_ago"] : []),
+    ],
+    priority: knowledgeScore + (overdue ? 2 : 0) + (inactive ? 1 : 0) +
+      (knowledgeScore && (topicRow.importance ?? 0) >= 4 ? 1 : 0),
+  };
+}
+async function weakRows(uid: string, a: Analysis, limit: number) {
+  const schedules = new Map(a.waiting.map((s: any) => [s.topic_id, s]));
+  const ranked = [...a.joined.values()]
+    .filter((t: any) => t.status === "active" && (a.byTopic.has(t.id) || schedules.has(t.id)))
+    .map((t: any) => prioritize(t, a.byTopic.get(t.id) ?? [], schedules.get(t.id), a.now))
+    .filter((item: any) => item.priority > 0)
+    .sort((x: any, y: any) => y.priority - x.priority || x.topicId.localeCompare(y.topicId))
+    .slice(0, limit);
+  const ids = ranked.map((r: any) => r.topicId);
+  const memory = ids.length
+    ? await sql`select topic_id,review_count from memory_states where topic_id=any(${sql.array(ids, 1009)}::text[])`
+    : [];
+  const counts = new Map(memory.map((m: any) => [m.topic_id, m.review_count]));
+  return ranked.map((row: any) => ({ ...row, reviewCount: counts.get(row.topicId) ?? null }));
+}
+const rangeSummary = (a: Analysis) => ({
+  timezone: a.pref.timezone,
+  start: a.from.toISODate(),
+  end: a.to.minus({ days: 1 }).toISODate(),
+  coverage: a.coverage,
+});
+function summarize(a: Analysis, group: AnalysisInput["groupBy"]) {
+  const ratings = [0, 0, 0, 0, 0];
+  const buckets: Record<string, number> = {};
+  const days = new Set<string>();
+  for (const r of a.reviews) {
+    ratings[r.original_rating - 1]++;
+    const local = DateTime.fromJSDate(new Date(r.completed_at), { zone: a.pref.timezone });
+    days.add(local.toISODate()!);
+    const bucket = local.startOf(group).toISODate()!;
+    buckets[bucket] = (buckets[bucket] ?? 0) + 1;
+  }
+  const changes = [...a.byTopic.values()]
+    .filter((r: any[]) => r.length >= 2)
+    .map((r: any[]) => r[0].original_rating - r[r.length - 1].original_rating);
+  const count = a.reviews.length;
+  const elapsedDays = Math.max(0, Math.min(
+    a.to.diff(a.from, "days").days,
+    a.now.startOf("day").plus({ days: 1 }).diff(a.from, "days").days,
+  ));
+  const overdue = a.waiting.filter((r: any) => new Date(r.scheduled_at).getTime() < a.now.toMillis()).length;
+  return {
+    ...rangeSummary(a),
+    totalTopics: a.coverage.topicsComplete ? a.topics.length : null,
+    activeTopics: a.coverage.topicsComplete ? a.topics.filter((t: any) => t.status === "active").length : null,
+    archivedTopics: a.coverage.topicsComplete ? a.topics.filter((t: any) => t.status === "archived").length : null,
+    completedReviews: a.coverage.historyComplete ? count : null,
+    upcomingReviews: a.coverage.scheduleComplete ? a.waiting.length - overdue : null,
+    overdueReviews: a.coverage.scheduleComplete ? overdue : null,
+    sampleAverageRating: count ? ratings.reduce((sum, n, i) => sum + n * (i + 1), 0) / count : null,
+    sampleRatingDistribution: ratings,
+    sampleMeanRatingChange: changes.length ? changes.reduce((x, y) => x + y, 0) / changes.length : null,
+    changeDenominatorTopics: changes.length,
+    sampleMostReviewed: [...a.byTopic.entries()]
+      .map(([topicId, rows]: [string, any[]]) => ({
+        topicId,
+        title: a.joined.get(topicId)?.title,
+        count: rows.length,
+      }))
+      .sort((x, y) => y.count - x.count || x.topicId.localeCompare(y.topicId))
+      .slice(0, 10),
+    sampleCompletionsByBucket: buckets,
+    groupBy: group,
+    completionRate: null,
+    activeReviewDays: a.coverage.historyComplete ? days.size : null,
+    elapsedDays,
+    reviewConsistency: elapsedDays && a.coverage.historyComplete ? days.size / elapsedDays : null,
+  };
+}
+export async function stats(p: Principal, input: AnalysisInput) {
+  return summarize(await analysis(p, input, true), input.groupBy);
+}
+export async function weak(p: Principal, input: z.infer<typeof weakInput>) {
+  const a = await analysis(p, input);
+  return {
+    ...rangeSummary(a),
+    items: await weakRows(p.uid, a, input.limit),
+    ranking: "Award 4 points for a latest rating of 2 or below, 3 for repeated low ratings, 2 for a decline, 2 for an overdue review, 1 for inactivity, and 1 for high importance with knowledge evidence.",
+  };
+}
+export async function profile(p: Principal) {
+  const a = await analysis(p, {});
+  const metrics = summarize(a, "week");
+  const { timezone, studyStart, studyEnd, duration, daysBefore, daysAfter } = a.pref;
+  return {
+    ...rangeSummary(a),
+    totalTopics: metrics.totalTopics,
+    activeTags: [...new Set(a.topics.filter((t: any) => t.status === "active").flatMap((t: any) => t.tags as string[]))].slice(0, 20),
+    recentActivity: a.reviews.slice(0, 8).map((r: any) => historySummary({
+      ...r,
+      fsrs_log: r.fsrs_log,
+      new_state: r.new_state,
+    })),
+    upcoming: a.waiting
+      .filter((r: any) => new Date(r.scheduled_at).getTime() >= a.now.toMillis())
+      .slice(0, 8)
+      .map((r: any) => ({ ...scheduleSummary(r)!, title: a.joined.get(r.topic_id)?.title })),
+    strongest: [...a.byTopic.entries()]
+      .filter(([topicId, rows]: [string, any[]]) =>
+        a.joined.get(topicId)?.status === "active" && rows.length >= 2 && rows[0].original_rating >= 4)
+      .map(([topicId, rows]: [string, any[]]) => ({
+        topicId,
+        title: a.joined.get(topicId)?.title,
+        latestRating: rows[0].original_rating,
+        reviewedInPeriod: rows.length,
+      }))
+      .sort((x, y) => y.latestRating - x.latestRating || y.reviewedInPeriod - x.reviewedInPeriod || x.topicId.localeCompare(y.topicId))
+      .slice(0, 8),
+    priorities: await weakRows(p.uid, a, 8),
+    sampleMeanRatingChange: metrics.sampleMeanRatingChange,
+    reviewConsistency: metrics.reviewConsistency,
+    activeReviewDays: metrics.activeReviewDays,
+    elapsedDays: metrics.elapsedDays,
+    preferences: { timezone, studyStart, studyEnd, duration, daysBefore, daysAfter },
+  };
+}
