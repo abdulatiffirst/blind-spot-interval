@@ -54,3 +54,17 @@ The database's `auth.users` trigger creates the matching `public.users` profile 
 ## Current limitation
 
 The owner email and provider credentials are intentionally not configured in code. They must be supplied/configured by the owner before Google login can succeed. No account has been created and no production Firebase authentication has been changed.
+
+
+## Local development
+
+1. Copy `.env.supabase.example` to `.env`.
+2. Fill the Supabase URL, public anon/publishable key, PostgreSQL pooler URL, and the exact owner email after configuring it in `private.owner_config`.
+3. Configure the Google provider in Supabase Dashboard as described above.
+4. Start the web app, Fastify API and PostgreSQL worker together:
+
+```bash
+npm run dev:supabase
+```
+
+The Supabase API process uses `AUTH_MODE=supabase`; the existing Firebase and legacy development commands are unchanged. Do not run a local Firebase emulator for the Supabase mode.
