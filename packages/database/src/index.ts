@@ -6,7 +6,7 @@ const connectionString =
   process.env.DATABASE_URL ??
   "postgres://blindspot:blindspot@localhost:5432/blindspot";
 const configuredPoolSize = Number(
-  process.env.DATABASE_POOL_SIZE ?? (process.env.VERCEL ? "2" : "10"),
+  process.env.DATABASE_POOL_SIZE ?? (process.env.VERCEL ? "1" : "10"),
 );
 if (
   !Number.isInteger(configuredPoolSize) ||
@@ -16,14 +16,19 @@ if (
   throw new Error("DATABASE_POOL_SIZE must be an integer from 1 to 10");
 
 const parsedDatabaseUrl = new URL(connectionString);
-const transactionPooler =
-  parsedDatabaseUrl.port === "6543" ||
-  parsedDatabaseUrl.hostname.includes("pooler");
+if (parsedDatabaseUrl.port === "6543")
+  throw new Error(
+    "Blind Spot Interval requires Supabase session-pooler mode on port 5432. The Calendar worker uses session advisory locks, and postgres.js pipelining is incompatible with Supavisor transaction mode.",
+  );
+const supabaseConnection =
+  parsedDatabaseUrl.hostname.endsWith(".supabase.co") ||
+  parsedDatabaseUrl.hostname.endsWith(".pooler.supabase.com");
 const connectionOptions = {
   max: configuredPoolSize,
   idle_timeout: 20,
   connect_timeout: 10,
-  prepare: !transactionPooler,
+  prepare: true,
+  ...(supabaseConnection ? { ssl: "require" as const } : {}),
   transform: { undefined: null } as const,
 };
 
