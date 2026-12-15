@@ -91,29 +91,18 @@ export const topics = pgTable(
   ],
 );
 
-export const users = pgTable(
-  "users",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    authUserId: uuid("auth_user_id"),
-    firebaseUid: text("firebase_uid"),
-    googleSub: text("google_sub"),
-    email: text(),
-    displayName: text("display_name"),
-    timezone: text().default("UTC").notNull(),
-    revision: bigint("revision", { mode: "number" }).default(0).notNull(),
-    topicIndexVersion: integer("topic_index_version").default(1).notNull(),
-    deleting: boolean().default(false).notNull(),
-    deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true, mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-  },
-  (table) => [
-    unique("users_auth_user_id_key").on(table.authUserId),
-    unique("users_firebase_uid_key").on(table.firebaseUid),
-    unique("users_google_sub_key").on(table.googleSub),
-    check("users_has_identity", sql`auth_user_id IS NOT NULL OR firebase_uid IS NOT NULL OR google_sub IS NOT NULL`),
-  ],
-);
+export const users = pgTable("users", {
+  // Same UUID as auth.users.id; the database enforces the FK.
+  id: uuid().primaryKey().notNull(),
+  email: text(),
+  displayName: text("display_name"),
+  timezone: text().default("UTC").notNull(),
+  revision: bigint("revision", { mode: "number" }).default(0).notNull(),
+  topicIndexVersion: integer("topic_index_version").default(1).notNull(),
+  deleting: boolean().default(false).notNull(),
+  deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true, mode: "string" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+});
 
 export const userPreferences = pgTable(
   "user_preferences",
