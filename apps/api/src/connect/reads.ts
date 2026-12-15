@@ -327,14 +327,14 @@ function analysisDates(timezone: string, start?: string, end?: string, now = Dat
     fail(400, "Select a valid range of at most 366 days");
   return { from, to };
 }
-async function sampleRows(query: any, totalsOnly = false) {
+async function sampleRows(query: any, totalsOnly = false): Promise<{ items: any[]; complete: boolean }> {
   if (totalsOnly) {
-    const rows = await query;
+    const rows = Array.from(await query) as any[];
     return rows.length > analysisLimit
       ? { items: [] as any[], complete: false }
       : { items: rows, complete: true };
   }
-  const rows = await query;
+  const rows = Array.from(await query) as any[];
   return { items: rows.slice(0, analysisLimit), complete: rows.length <= analysisLimit };
 }
 async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { limit?: number }, totalsOnly = false) {
@@ -344,12 +344,12 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { 
   const { from, to } = analysisDates(pref.timezone, input.start, input.end, now);
   let selected: any[] | null = null;
   if (input.topicId) {
-    selected = await sql`
+    selected = Array.from(await sql`
       select t.*,
         coalesce((select json_agg(g.name order by g.name)
           from topic_tags tt join tags g on g.id=tt.tag_id where tt.topic_id=t.id),'[]'::json) as tags
       from topics t where t.user_id=${uid} and t.id=${input.topicId} limit 1
-    `;
+    `);
     if (!selected.length) fail(404, "Topic not found");
   }
   const topicQuery = selected
@@ -384,7 +384,7 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { 
     sampleRows(historyQuery),
     sampleRows(scheduleQuery, totalsOnly),
   ]);
-  const joined = new Map(topicSample.items.map((t: any) => [t.id, t]));
+  const joined = new Map<string, any>(topicSample.items.map((t: any) => [t.id, t]));
   const missing = [...historySample.items, ...scheduleSample.items]
     .map((r: any) => r.topic_id)
     .filter((id: string) => !joined.has(id));
