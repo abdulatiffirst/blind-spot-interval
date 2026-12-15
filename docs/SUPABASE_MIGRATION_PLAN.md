@@ -2,7 +2,7 @@
 
 ## Goal
 
-Move Blind Spot Interval from Firebase Hosting + Firestore + Cloud Functions to a zero-cost-first Supabase architecture while preserving the existing product behavior. This plan is preparatory: it does not authorize production cutover, deletion of Firebase resources, or migration of live user data.
+Move Blind Spot Interval to a zero-cost-first Supabase architecture while preserving product behavior. The new Supabase installation will start with an empty database: **no Firebase users, topics, tags, review history, schedules, preferences, or Calendar data will be migrated or imported.** This does not authorize production cutover or deletion of Firebase resources.
 
 ## Target architecture
 
@@ -40,7 +40,7 @@ Move Blind Spot Interval from Firebase Hosting + Firestore + Cloud Functions to 
 
 ## Staged implementation
 
-### Stage 0 — Audit (current)
+### Stage 0 — Audit (completed)
 - Inventory current Firebase routes, Firestore collections, security rules, triggers, scheduled jobs and MCP tools.
 - Inventory legacy PostgreSQL migrations, schema and domain/API code.
 - Compare current Firestore model with legacy SQL model.
@@ -84,7 +84,7 @@ Move Blind Spot Interval from Firebase Hosting + Firestore + Cloud Functions to 
 
 ## Acceptance checklist
 
-- [ ] Google sign-in and identity mapping
+- [ ] Google sign-in through Supabase Auth (no Firebase identity mapping)
 - [ ] Strict owner isolation and RLS tests
 - [ ] Topic/tag/material CRUD
 - [ ] FSRS-7 review scheduling parity
@@ -99,14 +99,9 @@ Move Blind Spot Interval from Firebase Hosting + Firestore + Cloud Functions to 
 - [ ] Durable retries, reconciliation and watch renewal
 - [ ] Backup export and restore test
 - [ ] Free-tier quota and inactivity behavior
-- [ ] Production rollback test
+- [ ] Production rollback test (Firebase remains untouched during migration)
 
-## Open decision
-
-A dedicated Supabase project must be created in the user's chosen organization. The connected account currently exposes one organization, but the user must explicitly choose it before project creation. No project has been created by this audit.
-
-
-## Execution status — 16 December 2026
+## Project decision\n\nThe user selected the existing Supabase organization and approved project creation at a quoted $0/month. The dedicated project exists and is active.\n\n## Execution status — 16 December 2026
 
 - Supabase project created: `blind-spot-interval` (`mqupnlmgvsftulwdzvnn`), Frankfurt (`eu-central-1`), initial project quote $0/month.
 - Existing Supabase project `true-alarm` was paused at the user's direction to free an active Free-project slot. Its data was not deleted.
@@ -137,3 +132,14 @@ The initial schema is a scaffold, not yet feature-complete. Important current Fi
 The legacy PostgreSQL API uses its own Google OIDC and cookie-session flow. Current production instead verifies Firebase ID tokens and requires Google sign-in. Therefore the legacy auth implementation is reference material only; it is not a drop-in replacement.
 
 **Gate:** schema reconciliation must be completed before implementing the authentication adapter or importing any production data. Firebase remains the production source of truth.
+
+
+## Updated implementation direction — fresh Supabase install
+
+- User explicitly confirmed that the Supabase database may remain clean; no existing Firebase application data needs to be carried over.
+- Firebase-specific UID compatibility, identity bridging, data export/import, and historical record conversion are out of scope.
+- Supabase Auth UUID becomes the only canonical application user identity.
+- New database records are created naturally as users begin using the Supabase version.
+- Feature parity remains mandatory: topics/materials/tags, FSRS-7, schedules, review logs/corrections, preferences, multi-device sync, PWA/offline behavior, Google Calendar, MCP OAuth/tools/approvals, and account lifecycle.
+- Firebase production remains unchanged and is not connected to the new app during implementation.
+- The prior Firebase compatibility migration is now considered transitional scaffolding; simplify it safely on the empty Supabase project rather than carrying legacy identity fields into the final schema.
