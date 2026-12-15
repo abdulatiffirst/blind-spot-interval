@@ -508,6 +508,10 @@ async function retryJob(job: any, token: string, message: string) {
 }
 async function dispatch(job: any, token: string) {
   const payload = job.payload as PushPayload;
+  if (!Number.isFinite(payload.dueAt)) {
+    await completeJob(job, token, "cancelled");
+    return;
+  }
   const now = Date.now();
   const [settings] = await sql`
     SELECT ps.enabled,ps.preferences,
