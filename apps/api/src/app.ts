@@ -271,7 +271,6 @@ export async function buildApp() {
       q.code,
       q.state,
       req.cookies.bs_calendar_oauth,
-      req.userId,
     );
     reply.clearCookie("bs_calendar_oauth", { path: "/api/v1" });
     return reply.redirect(appOrigin() + "/?section=Calendar");
