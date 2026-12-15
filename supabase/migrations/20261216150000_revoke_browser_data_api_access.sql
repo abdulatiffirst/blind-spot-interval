@@ -1,5 +1,6 @@
 -- BSI's browser talks only to its authenticated Fastify API.
--- Do not expose the application tables through Supabase's Data API.
+-- Remove the default PUBLIC schema grant as well as explicit browser grants.
+revoke all on schema public from public;
 revoke all on schema public from anon, authenticated;
 revoke all privileges on all tables in schema public from anon, authenticated;
 revoke all privileges on all sequences in schema public from anon, authenticated;
