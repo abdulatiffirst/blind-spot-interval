@@ -252,6 +252,27 @@ export async function finish(
     throw error;
   }
 }
+
+export async function cancelAuthorization(
+  state: string,
+  cookie: string | undefined,
+) {
+  if (!cookie || hash(cookie) !== hash(state))
+    fail(400, "OAuth browser state mismatch");
+  const [stored] = await sql`
+    DELETE FROM oauth_states
+     WHERE id=${hash(state)} AND kind='calendar'
+    RETURNING user_id
+  `;
+  if (!stored?.user_id) return;
+  await sql`
+    UPDATE calendar_connections
+       SET oauth_lock_token=NULL,oauth_lock_expires_at=NULL
+     WHERE user_id=${stored.user_id}
+       AND oauth_lock_token=${hash(state)}
+  `;
+}
+
 export async function google(
   user: string,
   path: string,
