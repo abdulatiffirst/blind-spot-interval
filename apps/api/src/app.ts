@@ -17,6 +17,7 @@ import * as google from "./google.ts";
 import { appOrigin, hash, random } from "./security.ts";
 import { verifyOwnerAccessToken } from "./supabase-auth.ts";
 import { connectApp } from "./connect/app.ts";
+import { runOnce } from "../../worker/src/runOnce.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
@@ -60,6 +61,22 @@ export async function buildApp() {
   });
   app.addHook("onRequest", async (req, reply) => {
     const path = req.url.split("?")[0];
+    if (path === "/api/worker") {
+      const expected = process.env.WORKER_SECRET;
+      if (!expected)
+        return reply.code(503).send({ error: "Worker is not configured" });
+      const header = req.headers.authorization;
+      const received = Buffer.from(
+        header?.startsWith("Bearer ") ? header.slice(7) : "",
+      );
+      const secret = Buffer.from(expected);
+      if (
+        received.length !== secret.length ||
+        !timingSafeEqual(received, secret)
+      )
+        return reply.code(401).send({ error: "Unauthorized" });
+      return;
+    }
     if (
       path === "/health" ||
       path === "/api/v1/webhooks/google-calendar" ||
@@ -115,6 +132,7 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
+  app.post("/api/worker", async () => runOnce(3));
   const forwardConnect = (req: any, reply: any) => {
     const raw = req.raw as typeof req.raw & {
       body?: unknown;
