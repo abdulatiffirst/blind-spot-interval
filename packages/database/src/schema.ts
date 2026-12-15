@@ -216,7 +216,7 @@ export const tags = pgTable(
 export const memoryStates = pgTable(
   "memory_states",
   {
-    topicId: uuid("topic_id").primaryKey().notNull(),
+    topicId: text("topic_id").primaryKey().notNull()
     card: jsonb(),
     stability: doublePrecision(),
     difficulty: doublePrecision(),
@@ -243,7 +243,7 @@ export const reviewSchedules = pgTable(
   "review_schedules",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    topicId: uuid("topic_id").notNull(),
+    topicId: text("topic_id").notNull()
     idealDueAt: timestamp("ideal_due_at", {
       withTimezone: true,
       mode: "string",
@@ -468,7 +468,7 @@ export const topicTags = pgTable(
   "topic_tags",
   {
     topicId: uuid("topic_id").notNull(),
-    tagId: uuid("tag_id").notNull(),
+    tagId: text("tag_id").notNull()
   },
   (table) => [
     foreignKey({
@@ -487,3 +487,176 @@ export const topicTags = pgTable(
     }),
   ],
 );
+
+
+export const syncLocks = pgTable("sync_locks", {
+  userId: uuid("user_id").primaryKey().notNull(),
+  leaseToken: text("lease_token").notNull(),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "sync_locks_user_id_fkey" }).onDelete("cascade")]);
+
+export const calendarOauthLocks = pgTable("calendar_oauth_locks", {
+  userId: uuid("user_id").primaryKey().notNull(),
+  leaseToken: text("lease_token").notNull(),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "calendar_oauth_locks_user_id_fkey" }).onDelete("cascade")]);
+
+export const accountDeletions = pgTable("account_deletions", {
+  userId: uuid("user_id").primaryKey().notNull(),
+  status: text().default("pending").notNull(),
+  attempts: integer().default(0).notNull(),
+  retryAt: timestamp("retry_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  leaseToken: text("lease_token"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
+  cleanupState: jsonb("cleanup_state").default({}).notNull(),
+  lastError: text("last_error"),
+  requestedAt: timestamp("requested_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "account_deletions_user_id_fkey" }).onDelete("cascade"),
+  index("account_deletions_ready").on(table.status, table.retryAt),
+  check("account_deletions_status_check", sql`status = ANY (ARRAY['pending'::text, 'running'::text, 'retry'::text, 'completed'::text, 'failed'::text])`),
+]);
+
+export const mcpAccounts = pgTable("mcp_accounts", {
+  userId: uuid("user_id").primaryKey().notNull(),
+  approvalMode: text("approval_mode").default("always_ask").notNull(),
+  recentGrantExpiry: timestamp("recent_grant_expiry", { withTimezone: true, mode: "string" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_accounts_user_id_fkey" }).onDelete("cascade"),
+  check("mcp_accounts_approval_mode_check", sql`approval_mode = ANY (ARRAY['always_ask'::text, 'always_allow'::text])`),
+]);
+
+export const mcpClients = pgTable("mcp_clients", {
+  clientId: text("client_id").primaryKey().notNull(),
+  clientSecretHash: text("client_secret_hash"),
+  clientName: text("client_name"),
+  redirectUris: text("redirect_uris").array().notNull(),
+  grantTypes: text("grant_types").array().default(sql`'{}'::text[]`).notNull(),
+  responseTypes: text("response_types").array().default(sql`'{}'::text[]`).notNull(),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method").default("none").notNull(),
+  metadata: jsonb().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }),
+});
+
+export const mcpGrants = pgTable("mcp_grants", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  userId: uuid("user_id").notNull(),
+  clientId: text("client_id").notNull(),
+  scopes: text().array().default(sql`'{}'::text[]`).notNull(),
+  approvalMode: text("approval_mode").default("always_ask").notNull(),
+  accessTokenHash: text("access_token_hash"),
+  refreshTokenHash: text("refresh_token_hash"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true, mode: "string" }),
+  refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true, mode: "string" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_grants_user_id_fkey" }).onDelete("cascade"),
+  foreignKey({ columns: [table.clientId], foreignColumns: [mcpClients.clientId], name: "mcp_grants_client_id_fkey" }).onDelete("cascade"),
+  unique("mcp_grants_access_token_hash_key").on(table.accessTokenHash),
+  unique("mcp_grants_refresh_token_hash_key").on(table.refreshTokenHash),
+  index("mcp_grants_user_client").on(table.userId, table.clientId),
+  check("mcp_grants_approval_mode_check", sql`approval_mode = ANY (ARRAY['always_ask'::text, 'always_allow'::text])`),
+]);
+
+export const mcpEphemeral = pgTable("mcp_ephemeral", {
+  stateHash: text("state_hash").primaryKey().notNull(),
+  kind: text().notNull(),
+  userId: uuid("user_id"),
+  clientId: text("client_id"),
+  payload: jsonb().default({}).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true, mode: "string" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_ephemeral_user_id_fkey" }).onDelete("cascade"),
+  index("mcp_ephemeral_expiry").on(table.expiresAt),
+]);
+
+export const mcpActions = pgTable("mcp_actions", {
+  actionId: text("action_id").primaryKey().notNull(),
+  userId: uuid("user_id").notNull(),
+  clientId: text("client_id").notNull(),
+  grantId: uuid("grant_id"),
+  idempotencyKey: text("idempotency_key").notNull(),
+  actionType: text("action_type").notNull(),
+  preview: jsonb().notNull(),
+  approvalStatus: text("approval_status").default("pending").notNull(),
+  signatureHash: text("signature_hash"),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+  receipt: jsonb(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_actions_user_id_fkey" }).onDelete("cascade"),
+  foreignKey({ columns: [table.grantId], foreignColumns: [mcpGrants.id], name: "mcp_actions_grant_id_fkey" }).onDelete("set null"),
+  unique("mcp_actions_user_id_client_id_idempotency_key_key").on(table.userId, table.clientId, table.idempotencyKey),
+  index("mcp_actions_expiry").on(table.expiresAt),
+  check("mcp_actions_approval_status_check", sql`approval_status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'completed'::text])`),
+]);
+
+export const rateLimits = pgTable("rate_limits", {
+  bucketKey: text("bucket_key").primaryKey().notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true, mode: "string" }).notNull(),
+  requestCount: integer("request_count").default(0).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+}, (table) => [index("rate_limits_expiry").on(table.expiresAt)]);
+
+export const mcpConfiguration = pgTable("mcp_configuration", {
+  configKey: text("config_key").primaryKey().notNull(),
+  configValue: jsonb("config_value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+});
+
+export const pushSettings = pgTable("push_settings", {
+  userId: uuid("user_id").primaryKey().notNull(),
+  enabled: boolean().default(true).notNull(),
+  preferences: jsonb().default({}).notNull(),
+  badgeCount: integer("badge_count").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "push_settings_user_id_fkey" }).onDelete("cascade")]);
+
+export const pushDevices = pgTable("push_devices", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  userId: uuid("user_id").notNull(),
+  endpoint: text().notNull(),
+  p256dh: text().notNull(),
+  authSecret: text("auth_secret").notNull(),
+  deviceLabel: text("device_label"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "string" }),
+  disabledAt: timestamp("disabled_at", { withTimezone: true, mode: "string" }),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "push_devices_user_id_fkey" }).onDelete("cascade"),
+  unique("push_devices_endpoint_key").on(table.endpoint),
+  index("push_devices_user").on(table.userId).where(sql`disabled_at IS NULL`),
+]);
+
+export const pushQueue = pgTable("push_queue", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  userId: uuid("user_id").notNull(),
+  deviceId: uuid("device_id"),
+  payload: jsonb().notNull(),
+  status: text().default("pending").notNull(),
+  attempts: integer().default(0).notNull(),
+  retryAt: timestamp("retry_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  leaseToken: text("lease_token"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
+  idempotencyKey: text("idempotency_key").notNull(),
+  seedCursor: text("seed_cursor"),
+  error: text(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }),
+}, (table) => [
+  foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "push_queue_user_id_fkey" }).onDelete("cascade"),
+  foreignKey({ columns: [table.deviceId], foreignColumns: [pushDevices.id], name: "push_queue_device_id_fkey" }).onDelete("cascade"),
+  unique("push_queue_idempotency_key_key").on(table.idempotencyKey),
+  index("push_queue_ready").on(table.status, table.retryAt, table.leaseExpiresAt),
+  check("push_queue_status_check", sql`status = ANY (ARRAY['pending'::text, 'running'::text, 'sent'::text, 'failed'::text, 'cancelled'::text])`),
+]);
