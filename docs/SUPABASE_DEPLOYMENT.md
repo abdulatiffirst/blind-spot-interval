@@ -67,10 +67,10 @@ Create the Vercel project only after the branch is ready for preview validation.
 
 ### Google Calendar
 
-The Calendar consent flow is independent of Supabase application authentication.
+The Calendar consent flow is independent of Supabase application authentication. The `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` variables below must contain the credentials from the separate **Blind Spot Interval Calendar** OAuth client in Google Cloud Console, not the Web client configured as the Supabase Auth provider. Keep the Supabase Auth client credentials only in Supabase Auth provider settings.
 
-- `GOOGLE_CLIENT_ID`
-- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_CLIENT_ID` (Calendar OAuth client)
+- `GOOGLE_CLIENT_SECRET` (Calendar OAuth client)
 - `TOKEN_ENCRYPTION_KEY`: 64 hexadecimal characters representing 32 random bytes.
 - `WEBHOOK_ORIGIN`: deployed application origin.
 
