@@ -35,7 +35,7 @@
       "destination": "/api/oauth/register"
     },
     {
-      "source": "/:path((?!api/|\\\\.well-known/).*)",
+      "source": "/:path((?!api/|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ],
