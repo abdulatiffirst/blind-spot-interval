@@ -109,6 +109,15 @@ function toSession(value: any): StoredSession {
 async function finishOAuthCallback() {
   const current = new URL(location.href);
   const code = current.searchParams.get("code");
+  const providerError =
+    current.searchParams.get("error_description") ??
+    current.searchParams.get("error");
+  if (providerError) {
+    current.searchParams.delete("error");
+    current.searchParams.delete("error_description");
+    history.replaceState(history.state, "", current.pathname + current.search + current.hash);
+    throw new Error(providerError);
+  }
   if (!code) return;
   const verifier = sessionStorage.getItem(verifierKey);
   if (!verifier) throw new Error("Google sign-in verification expired. Try again.");
