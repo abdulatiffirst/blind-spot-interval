@@ -15,6 +15,7 @@ import {
   doublePrecision,
   boolean,
   primaryKey,
+  bigint,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -28,7 +29,7 @@ export const migrations = pgTable("migrations", {
 export const topics = pgTable(
   "topics",
   {
-    id: uuid().defaultRandom().primaryKey().notNull(),
+    id: text().primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     title: text().notNull(),
     initialKnowledge: smallint("initial_knowledge"),
@@ -43,6 +44,10 @@ export const topics = pgTable(
       .defaultNow()
       .notNull(),
     idempotencyKey: text("idempotency_key"),
+    tagNames: text("tag_names").array().default(sql`'{}'::text[]`).notNull(),
+    pendingScheduleId: uuid("pending_schedule_id"),
+    nextReviewAt: timestamp("next_review_at", { withTimezone: true, mode: "string" }),
+    importanceOrder: doublePrecision("importance_order"),
   },
   (table) => [
     uniqueIndex("topics_creation_key")
@@ -90,15 +95,24 @@ export const users = pgTable(
   "users",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    googleSub: text("google_sub").notNull(),
-    email: text().notNull(),
-    displayName: text("display_name").notNull(),
+    authUserId: uuid("auth_user_id"),
+    firebaseUid: text("firebase_uid"),
+    googleSub: text("google_sub"),
+    email: text(),
+    displayName: text("display_name"),
     timezone: text().default("UTC").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
-      .defaultNow()
-      .notNull(),
+    revision: bigint("revision", { mode: "number" }).default(0).notNull(),
+    topicIndexVersion: integer("topic_index_version").default(1).notNull(),
+    deleting: boolean().default(false).notNull(),
+    deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
-  (table) => [unique("users_google_sub_key").on(table.googleSub)],
+  (table) => [
+    unique("users_auth_user_id_key").on(table.authUserId),
+    unique("users_firebase_uid_key").on(table.firebaseUid),
+    unique("users_google_sub_key").on(table.googleSub),
+    check("users_has_identity", sql`auth_user_id IS NOT NULL OR firebase_uid IS NOT NULL OR google_sub IS NOT NULL`),
+  ],
 );
 
 export const userPreferences = pgTable(
@@ -163,7 +177,7 @@ export const topicMaterials = pgTable(
   "topic_materials",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    topicId: uuid("topic_id").notNull(),
+    topicId: text("topic_id").notNull(),
     text: text().notNull(),
     url: text(),
     position: integer().notNull(),
@@ -184,7 +198,7 @@ export const topicMaterials = pgTable(
 export const tags = pgTable(
   "tags",
   {
-    id: uuid().defaultRandom().primaryKey().notNull(),
+    id: text().primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     name: text().notNull(),
     normalized: text().notNull(),
@@ -213,6 +227,8 @@ export const memoryStates = pgTable(
       withTimezone: true,
       mode: "string",
     }),
+    latestReviewId: uuid("latest_review_id"),
+    latestRating: smallint("latest_rating"),
   },
   (table) => [
     foreignKey({
@@ -240,6 +256,7 @@ export const reviewSchedules = pgTable(
     mode: text().default("automatic").notNull(),
     status: text().default("pending").notNull(),
     adjustmentReason: text("adjustment_reason"),
+    recovery: boolean().default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
       .notNull(),
