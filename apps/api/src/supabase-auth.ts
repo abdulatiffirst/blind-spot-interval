@@ -23,6 +23,29 @@ function verifier() {
   return cached;
 }
 
+function authenticationTime(payload: Record<string, unknown>) {
+  if (
+    typeof payload.auth_time === "number" &&
+    Number.isFinite(payload.auth_time)
+  )
+    return payload.auth_time;
+  const timestamps = Array.isArray(payload.amr)
+    ? payload.amr
+        .filter(
+          (entry: unknown) =>
+            !!entry &&
+            typeof entry === "object" &&
+            (entry as { method?: unknown }).method !== "token_refresh",
+        )
+        .map((entry: { timestamp?: unknown }) => entry.timestamp)
+        .filter(
+          (value: unknown): value is number =>
+            typeof value === "number" && Number.isFinite(value),
+        )
+    : [];
+  return timestamps.length ? Math.max(...timestamps) : 0;
+}
+
 export async function verifyOwnerAccessToken(header: string | undefined) {
   if (!header?.startsWith("Bearer "))
     throw Object.assign(new Error("Authentication required"), {
@@ -41,8 +64,12 @@ export async function verifyOwnerAccessToken(header: string | undefined) {
   });
   const email =
     typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+  const sessionId =
+    typeof payload.session_id === "string" ? payload.session_id : "";
   if (
     typeof payload.sub !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.sub) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId) ||
     payload.role !== "authenticated" ||
     payload.is_anonymous === true ||
     !email ||
@@ -52,8 +79,11 @@ export async function verifyOwnerAccessToken(header: string | undefined) {
       statusCode: 403,
     });
   const [profile] = await sql`
-    select id from public.users
-    where id=${payload.sub}::uuid and deleting=false
+    select u.id
+    from public.users u
+    join auth.sessions s
+      on s.id=${sessionId}::uuid and s.user_id=u.id
+    where u.id=${payload.sub}::uuid and u.deleting=false
     limit 1
   `;
   if (!profile)
@@ -63,9 +93,6 @@ export async function verifyOwnerAccessToken(header: string | undefined) {
   return {
     userId: payload.sub,
     email,
-    authTime:
-      typeof payload.auth_time === "number" && Number.isFinite(payload.auth_time)
-        ? payload.auth_time
-        : 0,
+    authTime: authenticationTime(payload as Record<string, unknown>),
   };
 }
