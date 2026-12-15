@@ -23,14 +23,14 @@ function verifier() {
 }
 
 export async function verifyOwnerAccessToken(header: string | undefined) {
+  if (!header?.startsWith("Bearer "))
+    throw Object.assign(new Error("Authentication required"), {
+      statusCode: 401,
+    });
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
   if (!ownerEmail)
     throw Object.assign(new Error("OWNER_EMAIL is not configured"), {
       statusCode: 503,
-    });
-  if (!header?.startsWith("Bearer "))
-    throw Object.assign(new Error("Authentication required"), {
-      statusCode: 401,
     });
 
   const { issuer, jwks } = verifier();
