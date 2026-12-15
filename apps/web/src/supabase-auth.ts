@@ -219,7 +219,7 @@ export async function logout() {
   const session = readSession();
   if (session) {
     try {
-      await request("logout", undefined, session.access_token);
+      await request("logout", {}, session.access_token);
     } catch {
       // Local sign-out must still succeed if the network is unavailable.
     }
