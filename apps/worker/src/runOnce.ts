@@ -6,6 +6,7 @@ import {
   renewWatch,
 } from "../../api/src/google.ts";
 import { enqueue } from "../../api/src/service.ts";
+import { processDeletions } from "../../api/src/account-deletion.ts";
 
 let lastMaintenance = 0;
 
@@ -49,6 +50,7 @@ async function processJob(job: any) {
 
 export async function runOnce(batchSize = 3) {
   await maintenance();
+  const deletions = await processDeletions(1);
   let processed = 0;
   let failed = 0;
   for (let i = 0; i < batchSize; i++) {
@@ -99,5 +101,5 @@ export async function runOnce(batchSize = 3) {
       failed++;
     }
   }
-  return { processed, failed };
+  return { processed, failed, deletions: deletions.processed };
 }
