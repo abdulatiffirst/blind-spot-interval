@@ -14,7 +14,7 @@ import { coldStart } from "../../../packages/memory-engine/src/index.ts";
 import { schedule } from "../../../packages/calendar-scheduler/src/index.ts";
 import * as service from "./service.ts";
 import * as google from "./google.ts";
-import { appOrigin } from "./security.ts";
+import { appOrigin, hash } from "./security.ts";
 import { verifyOwnerAccessToken } from "./supabase-auth.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
