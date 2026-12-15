@@ -42,7 +42,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_ANON_KEY: ci-public-placeholder
@@ -56,9 +56,6 @@ jobs:
       - run: npm ci
       - name: Trace vulnerable dependency paths before remediation
         run: npm ls cross-spawn websocket-driver tar --all
-        continue-on-error: true
-      - name: Attempt non-breaking dependency security fixes
-        run: npm audit fix
         continue-on-error: true
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
@@ -76,13 +73,3 @@ jobs:
           BLIND_SPOT_CONNECT_WRITES: "true"
           BLIND_SPOT_CONNECT_ORIGIN: https://blind-spot-ci.example
           BLIND_SPOT_CONNECT_REGISTRATION_REDIRECTS: '["https://client-ci.example/callback"]'
-      - name: Commit compatible dependency updates
-        if: success()
-        run: |
-          if ! git diff --quiet -- package.json package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json
-            git commit -m "chore(deps): apply non-breaking security updates"
-            git push origin HEAD:supabase-migration
-          fi
