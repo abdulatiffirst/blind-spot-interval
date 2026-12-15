@@ -129,15 +129,43 @@ export async function finish(
     return u;
   }
   const [old] = await sql`
-    SELECT encrypted_tokens
+    SELECT encrypted_tokens,connected,generation,channel_id,resource_id,
+           pending_channel_id,pending_resource_id
       FROM calendar_connections
      WHERE user_id=${calendarUser!}
        AND oauth_lock_token=${stored.id}
        AND oauth_lock_expires_at>now()
   `;
   if (!old) fail(409, "Calendar authorization expired or was replaced");
-  const oldRefresh = old.encrypted_tokens
-    ? decrypt(old.encrypted_tokens).refresh_token
+  if (old.connected && old.generation !== null) {
+    const generation = Number(old.generation);
+    for (const channel of [
+      { id: old.channel_id, resourceId: old.resource_id },
+      { id: old.pending_channel_id, resourceId: old.pending_resource_id },
+    ]) {
+      if (!channel.id || !channel.resourceId) continue;
+      try {
+        await google(
+          calendarUser!,
+          "channels/stop",
+          { method: "POST", body: { id: channel.id, resourceId: channel.resourceId } },
+          generation,
+        );
+      } catch {
+        // The old watch channel will expire naturally if Google cannot stop it.
+      }
+    }
+  }
+  const [latestOld] = await sql`
+    SELECT encrypted_tokens
+      FROM calendar_connections
+     WHERE user_id=${calendarUser!}
+       AND oauth_lock_token=${stored.id}
+       AND oauth_lock_expires_at>now()
+  `;
+  const oldCiphertext = latestOld?.encrypted_tokens ?? old.encrypted_tokens;
+  const oldRefresh = oldCiphertext
+    ? decrypt(oldCiphertext).refresh_token
     : undefined;
   const refresh = tokens.refresh_token ?? oldRefresh;
   if (!refresh)
