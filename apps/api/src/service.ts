@@ -64,8 +64,15 @@ export async function enqueue(
   user: string,
   type = "outbound",
   key: string = crypto.randomUUID(),
+  generation?: number,
 ) {
-  await tx`INSERT INTO sync_jobs(user_id,type,idempotency_key) VALUES(${user},${type},${key}) ON CONFLICT DO NOTHING`;
+  let currentGeneration = generation;
+  if (currentGeneration === undefined) {
+    const [connection] =
+      await tx`SELECT generation FROM calendar_connections WHERE user_id=${user}`;
+    currentGeneration = Number(connection?.generation ?? 0);
+  }
+  await tx`INSERT INTO sync_jobs(user_id,type,idempotency_key,generation) VALUES(${user},${type},${key},${currentGeneration}) ON CONFLICT DO NOTHING`;
 }
 export async function owned(
   user: string,
