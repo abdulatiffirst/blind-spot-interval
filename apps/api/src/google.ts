@@ -99,7 +99,7 @@ export async function finish(
   if (!cookie || hash(cookie) !== hash(state))
     fail(400, "OAuth browser state mismatch");
   const rows =
-    await sql\`DELETE FROM oauth_states WHERE id=\${hash(state)} AND kind=\${kind} AND expires_at>now() RETURNING *\`;
+    await sql`DELETE FROM oauth_states WHERE id=${hash(state)} AND kind=${kind} AND expires_at>now() RETURNING *`;
   const stored = rows[0];
   if (
     !stored ||
@@ -109,12 +109,12 @@ export async function finish(
   const calendarUser = user ?? stored.user_id;
   const releaseCalendarLock = async () => {
     if (kind === "calendar" && calendarUser) {
-      await sql\`
+      await sql`
         UPDATE calendar_connections
            SET oauth_lock_token=NULL,oauth_lock_expires_at=NULL
-         WHERE user_id=\${calendarUser}
-           AND oauth_lock_token=\${stored.id}
-      \`;
+         WHERE user_id=${calendarUser}
+           AND oauth_lock_token=${stored.id}
+      `;
     }
   };
 
@@ -143,19 +143,19 @@ export async function finish(
     )
       fail(400, "Invalid Google identity");
     const [u] =
-      await sql\`INSERT INTO users(google_sub,email,display_name) VALUES(\${payload.sub},\${String(payload.email)},\${String(payload.name ?? payload.email)}) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name RETURNING *\`;
+      await sql`INSERT INTO users(google_sub,email,display_name) VALUES(${payload.sub},${String(payload.email)},${String(payload.name ?? payload.email)}) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name RETURNING *`;
     return u;
   }
 
   try {
-    const [old] = await sql\`
+    const [old] = await sql`
       SELECT encrypted_tokens,connected,generation,channel_id,resource_id,
              pending_channel_id,pending_resource_id
         FROM calendar_connections
-       WHERE user_id=\${calendarUser!}
-         AND oauth_lock_token=\${stored.id}
+       WHERE user_id=${calendarUser!}
+         AND oauth_lock_token=${stored.id}
          AND oauth_lock_expires_at>now()
-    \`;
+    `;
     if (!old) fail(409, "Calendar authorization expired or was replaced");
 
     if (old.connected && old.generation !== null) {
@@ -181,13 +181,13 @@ export async function finish(
       }
     }
 
-    const [latestOld] = await sql\`
+    const [latestOld] = await sql`
       SELECT encrypted_tokens
         FROM calendar_connections
-       WHERE user_id=\${calendarUser!}
-         AND oauth_lock_token=\${stored.id}
+       WHERE user_id=${calendarUser!}
+         AND oauth_lock_token=${stored.id}
          AND oauth_lock_expires_at>now()
-    \`;
+    `;
     const oldCiphertext = latestOld?.encrypted_tokens ?? old.encrypted_tokens;
     const oldRefresh = oldCiphertext
       ? decrypt(oldCiphertext).refresh_token
@@ -202,14 +202,14 @@ export async function finish(
     )
       fail(400, "Calendar permissions were not granted");
 
-    const [connection] = await sql\`
+    const [connection] = await sql`
       INSERT INTO calendar_connections(
         user_id,encrypted_tokens,scopes,connected,generation
       )
       VALUES(
-        \${calendarUser!},
-        \${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},
-        \${tokens.scope},true,1
+        ${calendarUser!},
+        ${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},
+        ${tokens.scope},true,1
       )
       ON CONFLICT(user_id) DO UPDATE
         SET encrypted_tokens=EXCLUDED.encrypted_tokens,
@@ -234,16 +234,16 @@ export async function finish(
             oauth_lock_token=NULL,
             oauth_lock_expires_at=NULL,
             error=NULL
-        WHERE calendar_connections.oauth_lock_token=\${stored.id}
+        WHERE calendar_connections.oauth_lock_token=${stored.id}
           AND calendar_connections.oauth_lock_expires_at>now()
       RETURNING generation
-    \`;
+    `;
     if (!connection) fail(409, "Calendar authorization expired or was replaced");
     await enqueue(
       sql,
       calendarUser!,
       "reconcile",
-      \`calendar-connect:\${calendarUser!}:\${connection.generation}\`,
+      `calendar-connect:${calendarUser!}:${connection.generation}`,
       Number(connection.generation),
     );
     return null;
@@ -414,12 +414,12 @@ export async function outbound(
   const c = await ensureCalendar(user, expectedGeneration);
   if (!c) return;
   const generation = Number(c.generation);
-  const path = \`calendars/\${encodeURIComponent(c.calendar_id)}/events\`;
-  const sessions = await sql\`
+  const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
+  const sessions = await sql`
     SELECT s.*,t.title,t.importance,t.status AS topic_status
       FROM review_schedules s
       JOIN topics t ON t.id=s.topic_id
-     WHERE t.user_id=\${user}
+     WHERE t.user_id=${user}
        AND (
          s.status='pending'
          OR EXISTS(
@@ -428,13 +428,13 @@ export async function outbound(
          )
        )
      ORDER BY s.created_at
-  \`;
+  `;
 
   for (const s of sessions) {
     if (!(await activeGeneration(user, generation))) return;
-    let [mapping] = await sql\`
-      SELECT * FROM calendar_events WHERE schedule_id=\${s.id}
-    \`;
+    let [mapping] = await sql`
+      SELECT * FROM calendar_events WHERE schedule_id=${s.id}
+    `;
 
     if (
       s.status !== "pending" ||
@@ -445,25 +445,25 @@ export async function outbound(
         try {
           await google(
             user,
-            \`\${path}/\${mapping.google_event_id}\`,
+            `${path}/${mapping.google_event_id}`,
             { method: "DELETE" },
             generation,
           );
         } catch (error: any) {
           if (![404, 410].includes(error.status)) throw error;
         }
-        await sql\`
+        await sql`
           UPDATE calendar_events
              SET sync_status='deleted',
                  published_hash=NULL,
                  published_start=NULL,
                  published_end=NULL
-           WHERE schedule_id=\${s.id}
+           WHERE schedule_id=${s.id}
              AND EXISTS(
                SELECT 1 FROM calendar_connections
-                WHERE user_id=\${user} AND connected AND generation=\${generation}
+                WHERE user_id=${user} AND connected AND generation=${generation}
              )
-        \`;
+        `;
       }
       continue;
     }
@@ -471,24 +471,24 @@ export async function outbound(
     if (mapping?.sync_status === "blocked") continue;
 
     if (!mapping) {
-      const stableId = "b" + hash(\`\${user}:\${s.id}\`).slice(0, 40);
-      [mapping] = await sql\`
+      const stableId = "b" + hash(`${user}:${s.id}`).slice(0, 40);
+      [mapping] = await sql`
         INSERT INTO calendar_events(schedule_id,google_event_id)
-        SELECT \${s.id},\${stableId}
+        SELECT ${s.id},${stableId}
          WHERE EXISTS(
            SELECT 1 FROM calendar_connections
-            WHERE user_id=\${user} AND connected AND generation=\${generation}
+            WHERE user_id=${user} AND connected AND generation=${generation}
          )
         ON CONFLICT(schedule_id) DO UPDATE
           SET schedule_id=EXCLUDED.schedule_id
         RETURNING *
-      \`;
+      `;
       if (!mapping) continue;
     } else if (mapping.sync_status === "deleted") {
       const newId = "b" + hash(random()).slice(0, 40);
-      [mapping] = await sql\`
+      [mapping] = await sql`
         UPDATE calendar_events
-           SET google_event_id=\${newId},
+           SET google_event_id=${newId},
                etag=NULL,
                sync_status='pending',
                published_hash=NULL,
@@ -496,31 +496,31 @@ export async function outbound(
                published_end=NULL,
                deletion_count=0,
                last_deleted_at=NULL
-         WHERE schedule_id=\${s.id}
+         WHERE schedule_id=${s.id}
            AND sync_status='deleted'
            AND EXISTS(
              SELECT 1 FROM calendar_connections
-              WHERE user_id=\${user} AND connected AND generation=\${generation}
+              WHERE user_id=${user} AND connected AND generation=${generation}
            )
         RETURNING *
-      \`;
+      `;
       if (!mapping) continue;
     }
 
     const eventId = String(mapping.google_event_id);
-    const materials = await sql\`
+    const materials = await sql`
       SELECT text FROM topic_materials
-       WHERE topic_id=\${s.topic_id}
+       WHERE topic_id=${s.topic_id}
        ORDER BY position
-    \`;
-    const tags = await sql\`
+    `;
+    const tags = await sql`
       SELECT name
         FROM tags
         JOIN topic_tags tt ON tt.tag_id=tags.id
-       WHERE tt.topic_id=\${s.topic_id}
-    \`;
+       WHERE tt.topic_id=${s.topic_id}
+    `;
     const body = {
-      summary: \`Blind Spot · \${s.title}\`,
+      summary: `Blind Spot · ${s.title}`,
       description: eventDescription(
         s,
         materials as any,
@@ -545,7 +545,7 @@ export async function outbound(
 
     let remote: any;
     try {
-      remote = await google(user, \`\${path}/\${eventId}\`, {}, generation);
+      remote = await google(user, `${path}/${eventId}`, {}, generation);
     } catch (error: any) {
       if (![404, 410].includes(error.status)) throw error;
     }
@@ -580,17 +580,17 @@ export async function outbound(
         sql,
         user,
         "inbound",
-        \`outbound-conflict:\${eventId}:\${generation}\`,
+        `outbound-conflict:${eventId}:${generation}`,
         generation,
       );
       continue;
     }
 
-    const [current] = await sql\`
+    const [current] = await sql`
       SELECT status,scheduled_at,duration
         FROM review_schedules
-       WHERE id=\${s.id}
-    \`;
+       WHERE id=${s.id}
+    `;
     if (
       !current ||
       current.status !== s.status ||
@@ -611,7 +611,7 @@ export async function outbound(
       } else {
         result = await google(
           user,
-          \`\${path}/\${eventId}\`,
+          `${path}/${eventId}`,
           {
             method: "PATCH",
             headers: { "if-match": remote.etag },
@@ -630,23 +630,23 @@ export async function outbound(
         );
       } catch (error: any) {
         if (error.status !== 409) throw error;
-        result = await google(user, \`\${path}/\${eventId}\`, {}, generation);
+        result = await google(user, `${path}/${eventId}`, {}, generation);
       }
     }
 
-    await sql\`
+    await sql`
       UPDATE calendar_events
-         SET etag=\${result.etag},
+         SET etag=${result.etag},
              sync_status='synced',
-             published_hash=\${publishedHash},
-             published_start=\${body.start.dateTime},
-             published_end=\${body.end.dateTime}
-       WHERE schedule_id=\${s.id}
+             published_hash=${publishedHash},
+             published_start=${body.start.dateTime},
+             published_end=${body.end.dateTime}
+       WHERE schedule_id=${s.id}
          AND EXISTS(
            SELECT 1 FROM calendar_connections
-            WHERE user_id=\${user} AND connected AND generation=\${generation}
+            WHERE user_id=${user} AND connected AND generation=${generation}
          )
-    \`;
+    `;
   }
 }
 async function handleCalendarEventDeletion(
