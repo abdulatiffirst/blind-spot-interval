@@ -427,7 +427,7 @@ export async function buildApp() {
     return c ?? { connected: false };
   });
   app.post("/api/v1/calendar/disconnect", async (req) => {
-    await sql`UPDATE calendar_connections SET connected=false,encrypted_tokens='',channel_token=null WHERE user_id=${req.userId}`;
+    await google.disconnect(req.userId);
     return { ok: true };
   });
   app.post("/api/v1/calendar/resync", async (req) => {
