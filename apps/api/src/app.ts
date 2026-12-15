@@ -137,7 +137,7 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
-  app.post("/api/worker", async () => runOnce(3));
+  app.post("/api/worker", async () => runOnce(1));
   const forwardConnect = (req: any, reply: any) => {
     const raw = req.raw as typeof req.raw & {
       body?: unknown;
