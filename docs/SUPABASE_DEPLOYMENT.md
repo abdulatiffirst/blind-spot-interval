@@ -29,20 +29,7 @@ The service-role key is not required by the current server implementation and mu
 
 ## 2. Single-owner configuration
 
-The owner email has deliberately not been populated.
-
-The same Google account email must be configured in both places:
-
-1. Set `OWNER_EMAIL` in Vercel Production and Preview environments.
-2. Update the single row in the private Supabase configuration table:
-
-```sql
-UPDATE private.owner_config
-SET owner_email = lower('YOUR_GOOGLE_ACCOUNT_EMAIL')
-WHERE singleton = true;
-```
-
-Do not use a placeholder email. The database auth trigger and API allowlist both fail closed when the owner identity is not configured.
+The owner email is already configured in the private Supabase configuration row for the intended Google account. Set the same address as `OWNER_EMAIL` in Vercel Preview and Production environments. Do not commit the address to the repository or expose it to the browser. If the owner account ever changes, update both locations together through the trusted database/admin path; do not run an example statement with a placeholder value. The database auth trigger and API allowlist both fail closed when the owner identity is not configured.
 
 There is no public registration. The first successful Google OAuth identity must match the configured owner email.
 
@@ -224,7 +211,7 @@ The job is not installed by this guide because the Vercel origin and worker secr
 
 RLS is enabled on `private.owner_config` with no browser policies. A direct privilege check confirmed that `anon`, `authenticated` and `service_role` have no SELECT access; the trusted `postgres` role owns the table and has access. The private schema remains excluded from the browser Data API.
 
-The migration is recorded as `20261216040000_private_owner_config_rls`. Do not create browser policies or grant browser roles access to this table. Keep owner configuration server-side only.
+The applied migration is recorded as `20261215231137_private_owner_config_rls`. Do not create browser policies or grant browser roles access to this table. Keep owner configuration server-side only.
 
 ## 7. Production verification
 
