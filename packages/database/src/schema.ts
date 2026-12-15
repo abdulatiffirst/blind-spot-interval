@@ -370,6 +370,18 @@ export const calendarConnections = pgTable(
       mode: "string",
     }),
     error: text(),
+    generation: bigint("generation", { mode: "number" }).default(0).notNull(),
+    pendingChannelId: text("pending_channel_id"),
+    pendingChannelToken: text("pending_channel_token"),
+    pendingResourceId: text("pending_resource_id"),
+    pendingChannelExpiresAt: timestamp("pending_channel_expires_at", { withTimezone: true, mode: "string" }),
+    nextReconcileAt: timestamp("next_reconcile_at", { withTimezone: true, mode: "string" }),
+    outboundJobId: uuid("outbound_job_id"),
+    inboundJobId: uuid("inbound_job_id"),
+    watchJobId: uuid("watch_job_id"),
+    repairState: jsonb("repair_state").default({}).notNull(),
+    oauthLockToken: text("oauth_lock_token"),
+    oauthLockExpiresAt: timestamp("oauth_lock_expires_at", { withTimezone: true, mode: "string" }),
   },
   (table) => [
     foreignKey({
@@ -392,6 +404,9 @@ export const calendarEvents = pgTable(
       withTimezone: true,
       mode: "string",
     }),
+    publishedHash: text("published_hash"),
+    publishedStart: timestamp("published_start", { withTimezone: true, mode: "string" }),
+    publishedEnd: timestamp("published_end", { withTimezone: true, mode: "string" }),
   },
   (table) => [
     foreignKey({
@@ -418,6 +433,14 @@ export const syncJobs = pgTable(
     lockedAt: timestamp("locked_at", { withTimezone: true, mode: "string" }),
     idempotencyKey: text("idempotency_key").notNull(),
     error: text(),
+    generation: bigint("generation", { mode: "number" }).default(0).notNull(),
+    scheduleIds: text("schedule_ids").array().default(sql`'{}'::text[]`).notNull(),
+    fullSync: boolean().default(false).notNull(),
+    periodic: boolean().default(false).notNull(),
+    resetCursor: text("reset_cursor"),
+    leaseToken: text("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true, mode: "string" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
       .notNull(),
