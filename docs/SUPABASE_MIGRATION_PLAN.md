@@ -104,3 +104,25 @@ Move Blind Spot Interval from Firebase Hosting + Firestore + Cloud Functions to 
 ## Open decision
 
 A dedicated Supabase project must be created in the user's chosen organization. The connected account currently exposes one organization, but the user must explicitly choose it before project creation. No project has been created by this audit.
+
+
+## Execution status — 16 December 2026
+
+- Supabase project created: `blind-spot-interval` (`mqupnlmgvsftulwdzvnn`), Frankfurt (`eu-central-1`), initial project quote $0/month.
+- Existing Supabase project `true-alarm` was paused at the user's direction to free an active Free-project slot. Its data was not deleted.
+- Initial PostgreSQL schema applied as migration `20261215204208_initial_bsi_schema`.
+- RLS helper hardening applied as `20261215204337_tighten_rls_helper`.
+- Schema currently contains the core domain tables: users, user_preferences, topics, topic_materials, tags, topic_tags, memory_states, review_schedules, review_logs, review_corrections, calendar_connections, calendar_events, sync_jobs, sessions and oauth_states.
+- Every application table has RLS enabled. Browser-facing policies currently permit owner-scoped reads only; no browser write policies have been added. Sensitive Calendar credentials, worker jobs, OAuth state and server sessions have no authenticated-client policies.
+- Supabase security/performance/health checks currently report no issues at warning severity or above.
+- The new database is empty. No Firebase users, topics, reviews, Calendar tokens or other production data have been copied.
+- Firebase production remains unchanged. No hosting, authentication, MCP endpoint or production traffic has been switched.
+
+## Next work
+
+1. Commit the exact applied SQL migrations into this repository and verify schema drift.
+2. Audit current Firebase collection shapes against every SQL column, including user revision/deletion state and Calendar job generation/lease metadata; add missing fields before data import.
+3. Build a deterministic Firebase UID to Supabase Auth user/profile mapping and test Google sign-in without changing production auth.
+4. Port and test all domain transactions, FSRS-7 behavior and MCP tools.
+5. Prove the MCP Streamable HTTP/OAuth deployment runtime before selecting the hosting target.
+6. Only then prepare a reversible test-data import and parity suite. Production import and cutover still require separate explicit approval.
