@@ -710,7 +710,7 @@ export async function webhook(headers: Record<string, unknown>) {
   const token = String(headers["x-goog-channel-token"] ?? "");
   const resource = String(headers["x-goog-resource-id"] ?? "");
   const message = String(headers["x-goog-message-number"] ?? "");
-  if (!id || !token || !resource || !/^\\d+$/.test(message))
+  if (!id || !token || !resource || !/^\d+$/.test(message))
     fail(403, "Invalid Google Calendar webhook");
 
   const tokenHash = hash(token);
