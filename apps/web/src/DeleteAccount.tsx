@@ -23,7 +23,7 @@ export function DeleteAccount({
       try {
         if (usesSupabase) {
           const auth = await import("./supabase-auth");
-          await auth.reauthenticateGoogle(user as unknown as auth.AuthIdentity);
+          await auth.reauthenticateGoogle(user);
         } else {
           const auth = await import("./firebase");
           await auth.reauthenticateGoogle(user);
