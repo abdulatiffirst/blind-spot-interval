@@ -116,3 +116,15 @@ Do not implement the auth cutover or import production data against the initial 
 ## Schema expansion — 16 December 2026
 
 Applied Supabase migration `add_firebase_operational_state` to the new, empty project. It is additive and does not import or modify Firebase production data. It adds user deletion state; topic projections; latest-review metadata; schedule recovery state; Calendar generation, pending-watch, reconciliation and job-pointer fields; Calendar event published snapshots; durable job generation, schedule lists and leases; per-user sync and Calendar OAuth locks; account-deletion workflow; MCP client/grant/ephemeral/action/configuration/rate-limit tables; and Web Push settings/devices/queue tables. All new operational tables have RLS enabled and no authenticated-client policies. This is a target-schema scaffold: exact field mapping, constraints and transaction semantics still require comparison with source call sites and tests before adapters are implemented.
+
+
+## Drizzle alignment update — 16 December 2026
+
+The existing Drizzle schema was partially aligned with the deployed target schema on branch `supabase-migration`:
+
+- Topic and tag IDs and all topic foreign-key columns now use text to match Firebase SHA-256 IDs.
+- The user model now represents the Supabase Auth UUID, Firebase UID, optional Google subject, revision, topic-index version and account-deletion state.
+- Topic projections, latest-review metadata and review-schedule recovery fields were added.
+- Calendar connection generation/pending-watch/reconciliation fields, Calendar event published snapshots, and sync-job generation/lease fields were added.
+
+This is not yet a complete Drizzle schema: the new operational tables (MCP, locks, deletion queue, push and rate-limit state) still need typed declarations, and the repository has not yet been typechecked in a build environment. Do not use the current Drizzle schema for production writes until schema parity and compile/integration tests pass.
