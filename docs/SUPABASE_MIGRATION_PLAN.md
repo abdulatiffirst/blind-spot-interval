@@ -212,3 +212,53 @@ Deployment is a final release gate, not an intermediate migration step:
 - Ported the existing stateless JSON Streamable HTTP MCP handler and OAuth/account routes into the Fastify API. Added a local Express adapter, form-body parsing, public OAuth route exemptions, and Vite proxy-compatible paths.
 - MCP remains disabled in `.env.supabase.example` until end-to-end tests pass and its production client redirect allowlist and secrets are configured. No MCP account grants or tokens have been created in Supabase yet.
 - **Not yet verified:** the latest Supabase typecheck and full CI runs are queued. OAuth authorization-code exchange, client registration, token refresh/replay, each read/write tool, confirmation UI, multi-client revocation, and the final Vercel runtime still require end-to-end acceptance tests. Do not claim MCP feature parity until these tests pass.
+
+
+---
+
+## Execution update — 2026-12-16
+
+This section records changes made after the original migration plan was written. It does not mark the migration complete.
+
+### Completed in this execution pass
+
+- Corrected Vercel rewrites for the MCP OAuth authorization-server and protected-resource discovery paths.
+- Fixed the Supabase account-deletion frontend TypeScript error.
+- Strengthened API authentication by checking the Supabase session row and deriving recent authentication time from the JWT AMR claim.
+- Added tests for owner identity, missing/revoked sessions and AMR authentication timestamps.
+- Added a migration-specific CI workflow that includes typecheck, lint, unit tests and a Supabase production build.
+- Added Supabase Web Push API routes for device registration/removal, preferences and test notifications.
+- Added transactional review-notification queue projection through PostgreSQL triggers.
+- Added durable push delivery, retry, expiration cleanup, quiet-hour handling, timezone-aware daily summaries and VAPID support.
+- Added unit tests for push endpoint validation, quiet hours and timezone-aware summary scheduling.
+- Applied the push migration to Supabase. The applied migration version is `20261215224343`; the repository migration filename has been aligned to that exact version.
+- Added deployment documentation for Supabase Auth, Google Calendar, Vercel secrets, Vault and the worker schedule.
+- Reduced the Vercel worker's Calendar batch size to one job per invocation to leave execution time for push and deletion work.
+
+### Verified against the active Supabase project
+
+- Project status: ACTIVE_HEALTHY; Frankfurt region.
+- Database is a clean installation; no Firebase application data was imported.
+- The migration history includes the push migration.
+- The new push columns, triggers and functions exist.
+- The push projection function's empty-user smoke test succeeds.
+- PostgreSQL successfully parses the push queue's idempotent upsert plan.
+- `pg_cron`, `pg_net`, `pgcrypto` and Supabase Vault are installed.
+- No Cron jobs are currently scheduled.
+- No owner email is configured in `private.owner_config`.
+- The private owner configuration table has RLS disabled. A privilege check confirmed that anon, authenticated and service_role lack schema/table access; the postgres role has access. The RLS warning remains open for explicit review.
+
+### Still incomplete or blocked
+
+- The latest code has not yet received a successful CI run. The previous CI run failed at the TypeScript build stage; the reported type error has been corrected, but the new commit has not been re-tested by GitHub Actions.
+- Local execution of the repository test suite is unavailable in this execution environment because GitHub cannot be reached from the local container.
+- The Google Calendar port still needs parity work for generation fencing, safe watch-channel replacement, incremental synchronization, conflict handling, reconciliation and disconnect/revocation.
+- Push delivery has not yet been verified with a real browser subscription and configured VAPID keys.
+- The worker is not yet scheduled. The schedule must be created only after the Vercel worker URL and matching `WORKER_SECRET` have been configured.
+- MCP has not yet passed independent real-client interoperability tests for ChatGPT, Claude, Gemini and another compatible client.
+- Google OAuth provider configuration and Calendar credentials have not been supplied/configured for the Supabase/Vercel deployment.
+- The owner email must be configured in both `OWNER_EMAIL` and `private.owner_config.owner_email`.
+- No Vercel project is linked to this repository yet. No preview or production deployment has been created.
+- Production deployment, production smoke tests, full security sign-off and final feature-parity acceptance remain pending.
+
+The working branch remains `supabase-migration`. Do not merge it into `main` or disable Firebase production before the remaining acceptance criteria pass.
