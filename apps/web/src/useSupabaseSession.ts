@@ -62,9 +62,14 @@ export function useSupabaseSession(enabled: boolean) {
     pending.current = true;
     setSigningIn(true);
     setError("");
+    let signInErrorMessage = (error: unknown) =>
+      error instanceof Error && error.message.toLowerCase().includes("network")
+        ? "authNetwork"
+        : "authIncomplete";
     try {
-      const { login, signInErrorMessage } = await import("./supabase-auth");
-      if (!signal?.aborted) await login();
+      const module = await import("./supabase-auth");
+      signInErrorMessage = module.signInErrorMessage;
+      if (!signal?.aborted) await module.login();
     } catch (error) {
       if (!signal?.aborted) setError(signInErrorMessage(error));
     } finally {
