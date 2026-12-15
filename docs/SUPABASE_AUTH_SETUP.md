@@ -76,7 +76,7 @@ Use the Supabase **Shared Session Pooler** connection string (port `5432`), not 
 
 - Copy the Shared Session Pooler URI from Supabase Dashboard → Connect → Session pooler.
 - Use the pooler username shown by Supabase (typically `postgres.<project-ref>`).
-- Set `DATABASE_POOL_SIZE=1` in Vercel. The application shares this small pool across warm invocations.
+- Set `DATABASE_POOL_SIZE=2` in Vercel. One connection is held for the per-owner advisory lock while the second executes the Calendar sync queries.
 - The database client enforces SSL for Supabase hosts and enables prepared statements in session mode.
 - Do not switch to port `6543` unless the worker's locking and Postgres.js transaction behavior have first been redesigned and tested.
 
