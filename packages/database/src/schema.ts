@@ -29,7 +29,7 @@ export const migrations = pgTable("migrations", {
 export const topics = pgTable(
   "topics",
   {
-    id: text().primaryKey().notNull(),
+    id: text().default(sql`gen_random_uuid()::text`).primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     title: text().notNull(),
     initialKnowledge: smallint("initial_knowledge"),
@@ -189,7 +189,7 @@ export const topicMaterials = pgTable(
 export const tags = pgTable(
   "tags",
   {
-    id: text().primaryKey().notNull(),
+    id: text().default(sql`gen_random_uuid()::text`).primaryKey().notNull(),
     userId: uuid("user_id").notNull(),
     name: text().notNull(),
     normalized: text().notNull(),
