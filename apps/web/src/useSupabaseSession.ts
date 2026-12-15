@@ -62,7 +62,7 @@ export function useSupabaseSession(enabled: boolean) {
     pending.current = true;
     setSigningIn(true);
     setError("");
-    let signInErrorMessage = (error: unknown) =>
+    let signInErrorMessage: (error: unknown) => string = (error: unknown) =>
       error instanceof Error && error.message.toLowerCase().includes("network")
         ? "authNetwork"
         : "authIncomplete";
