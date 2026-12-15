@@ -351,6 +351,7 @@ export const calendarConnections = pgTable(
     syncToken: text("sync_token"),
     channelId: text("channel_id"),
     channelToken: text("channel_token"),
+    channelMessage: text("channel_message"),
     resourceId: text("resource_id"),
     channelExpiresAt: timestamp("channel_expires_at", {
       withTimezone: true,
@@ -365,6 +366,7 @@ export const calendarConnections = pgTable(
     generation: bigint("generation", { mode: "number" }).default(0).notNull(),
     pendingChannelId: text("pending_channel_id"),
     pendingChannelToken: text("pending_channel_token"),
+    pendingChannelMessage: text("pending_channel_message"),
     pendingResourceId: text("pending_resource_id"),
     pendingChannelExpiresAt: timestamp("pending_channel_expires_at", { withTimezone: true, mode: "string" }),
     nextReconcileAt: timestamp("next_reconcile_at", { withTimezone: true, mode: "string" }),
