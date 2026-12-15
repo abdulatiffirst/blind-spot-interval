@@ -101,3 +101,13 @@ Do not implement the auth cutover or import production data against the initial 
 ## Current decision
 
 **Do not build the auth adapter or run a production import yet.** First update the target schema for the current Firestore model and the MCP/Calendar operational state. The initial SQL migrations are a scaffold and should not be treated as feature-complete.
+
+
+## Execution update — 16 December 2026
+
+- Inspected the deployed Supabase schema and confirmed the project is `ACTIVE_HEALTHY`; all application tables are empty.
+- Applied migration `preserve_firebase_document_ids` successfully. It changes `topics.id`, `tags.id`, and dependent topic/tag foreign-key columns to `text`, preserving the SHA-256 hex identifiers used by current Firebase code. It also adds `users.revision` and `users.topic_index_version`.
+- RLS policies that depended on altered columns were dropped and recreated within the migration. Supabase's security, performance and health checks returned no warning-or-higher findings after the change.
+- Important adapter requirement: current Firestore `topicMaterials/{topicId}` stores an `items` array, while SQL stores one material per row. The adapter must map the array to ordered rows and reconstruct it on reads.
+- Important transaction requirement: current `mutate()` increments the owner user's revision inside the same Firestore transaction as domain writes. The PostgreSQL adapter must serialize per-user mutations and increment `revision` atomically; independent CRUD statements are not equivalent.
+- No auth adapter, production import, MCP deployment, Calendar migration or production cutover has been performed.
