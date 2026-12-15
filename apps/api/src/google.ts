@@ -290,6 +290,17 @@ export async function google(
     });
   return r.status === 204 ? null : (r.json() as Promise<any>);
 }
+export function isNewerChannelMessage(
+  previous: string | null | undefined,
+  next: string,
+) {
+  if (!/^\\d+$/.test(next) || (previous && !/^\\d+$/.test(previous)))
+    return false;
+  return previous === null || previous === undefined
+    ? BigInt(next) > 0n
+    : BigInt(next) > BigInt(previous);
+}
+
 async function activeGeneration(user: string, generation: number) {
   const [row] = await sql`
     SELECT user_id FROM calendar_connections
@@ -385,8 +396,18 @@ export async function outbound(
     // IDs use Google's base32hex alphabet; UUID hex is a subset. Keep a stable ID per generation.
     const eventId = mapping?.google_event_id ?? "b" + s.id.replaceAll("-", "");
     if (!mapping) {
-      [mapping] =
-        await sql`INSERT INTO calendar_events(schedule_id,google_event_id) VALUES(${s.id},${eventId}) ON CONFLICT(schedule_id) DO UPDATE SET schedule_id=excluded.schedule_id RETURNING *`;
+      [mapping] = await sql`
+        INSERT INTO calendar_events(schedule_id,google_event_id)
+        SELECT ${s.id},${eventId}
+         WHERE EXISTS(
+           SELECT 1 FROM calendar_connections
+            WHERE user_id=${user} AND connected AND generation=${generation}
+         )
+        ON CONFLICT(schedule_id) DO UPDATE
+          SET schedule_id=EXCLUDED.schedule_id
+        RETURNING *
+      `;
+      if (!mapping) continue;
     }
     const materials =
       await sql`SELECT text FROM topic_materials WHERE topic_id=${s.topic_id} ORDER BY position`;
@@ -761,10 +782,8 @@ export async function webhook(headers: Record<string, unknown>) {
         connection.pending_resource_id !== resource
       )
         fail(403, "Google Calendar resource mismatch");
-      const previous = connection.pending_channel_message
-        ? BigInt(connection.pending_channel_message)
-        : 0n;
-      if (BigInt(message) <= previous) return;
+      if (!isNewerChannelMessage(connection.pending_channel_message, message))
+        return;
       await tx`
         UPDATE calendar_connections
            SET pending_resource_id=${resource},
@@ -780,10 +799,7 @@ export async function webhook(headers: Record<string, unknown>) {
         connection.resource_id !== resource
       )
         fail(403, "Invalid Google Calendar channel");
-      const previous = connection.channel_message
-        ? BigInt(connection.channel_message)
-        : 0n;
-      if (BigInt(message) <= previous) return;
+      if (!isNewerChannelMessage(connection.channel_message, message)) return;
       await tx`
         UPDATE calendar_connections
            SET channel_message=${message}
