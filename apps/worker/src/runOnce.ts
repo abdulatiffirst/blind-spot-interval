@@ -32,18 +32,32 @@ async function maintenance() {
     sql`delete from sync_jobs where status in ('done','failed') and created_at<now()-interval '30 days'`,
     sql`update push_queue set status='cancelled',lease_token=null,lease_expires_at=null where status in ('pending','running') and expires_at<now()`,
     sql`delete from push_queue where status in ('sent','failed','cancelled') and created_at<now()-interval '30 days'`,
+    sql`update calendar_connections set oauth_lock_token=null,oauth_lock_expires_at=null where oauth_lock_expires_at<now()`,
+    sql`update calendar_connections set pending_channel_id=null,pending_channel_token=null,pending_resource_id=null,pending_channel_message=null,pending_channel_expires_at=null where pending_channel_expires_at<now()`,
   ]);
   lastMaintenance = Date.now();
 }
 
 async function processJob(job: any) {
+  const generation = Number(job.generation);
   await sql.reserve().then(async (connection) => {
     try {
       await connection`select pg_advisory_lock(hashtextextended(${job.user_id},1))`;
-      if (job.type !== "outbound") await inbound(job.user_id);
-      await refreshAvailability(job.user_id);
-      await outbound(job.user_id);
-      await renewWatch(job.user_id);
+      const active = async () => {
+        const [current] = await connection`
+          SELECT connected,generation FROM calendar_connections
+           WHERE user_id=${job.user_id}
+        `;
+        return !!current?.connected && Number(current.generation) === generation;
+      };
+      if (!(await active())) return;
+      if (job.type !== "outbound") await inbound(job.user_id, generation);
+      if (!(await active())) return;
+      await refreshAvailability(job.user_id, generation);
+      if (!(await active())) return;
+      await outbound(job.user_id, generation);
+      if (!(await active())) return;
+      await renewWatch(job.user_id, generation);
     } finally {
       await connection`select pg_advisory_unlock(hashtextextended(${job.user_id},1))`;
       connection.release();
@@ -96,7 +110,7 @@ export async function runOnce(batchSize = 3) {
           retry_at=${retry},error=${message},locked_at=null
         where id=${job.id}
       `;
-      await sql`update calendar_connections set error=${message} where user_id=${job.user_id}`;
+      await sql`update calendar_connections set error=${message} where user_id=${job.user_id} and connected and generation=${Number(job.generation)}`;
       console.error("Calendar job failed", {
         id: job.id,
         attempt: job.attempts,
