@@ -124,7 +124,7 @@ export async function buildApp() {
     raw.bsiUserId = req.userId;
     const handler = connectApp();
     reply.hijack();
-    handler(raw, reply.raw);
+    handler(raw as any, reply.raw as any);
   };
   for (const path of [
     "/authorize",
