@@ -128,11 +128,18 @@ export async function finish(
       await sql`INSERT INTO users(google_sub,email,display_name) VALUES(${payload.sub},${String(payload.email)},${String(payload.name ?? payload.email)}) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name RETURNING *`;
     return u;
   }
-  const [old] =
-    await sql`SELECT encrypted_tokens FROM calendar_connections WHERE user_id=${calendarUser!}`;
-  const refresh =
-    tokens.refresh_token ??
-    (old ? decrypt(old.encrypted_tokens).refresh_token : undefined);
+  const [old] = await sql`
+    SELECT encrypted_tokens
+      FROM calendar_connections
+     WHERE user_id=${calendarUser!}
+       AND oauth_lock_token=${stored.id}
+       AND oauth_lock_expires_at>now()
+  `;
+  if (!old) fail(409, "Calendar authorization expired or was replaced");
+  const oldRefresh = old.encrypted_tokens
+    ? decrypt(old.encrypted_tokens).refresh_token
+    : undefined;
+  const refresh = tokens.refresh_token ?? oldRefresh;
   if (!refresh)
     fail(400, "No offline grant returned. Reconnect Calendar with consent.");
   if (
