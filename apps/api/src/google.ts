@@ -532,7 +532,11 @@ export async function outbound(
     }
     await sql`
       UPDATE calendar_events
-         SET etag=${result.etag},sync_status='synced'
+         SET etag=${result.etag},
+             sync_status='synced',
+             published_hash=${publishedHash},
+             published_start=${body.start.dateTime},
+             published_end=${body.end.dateTime}
        WHERE schedule_id=${s.id}
          AND EXISTS(
            SELECT 1 FROM calendar_connections
@@ -615,6 +619,9 @@ async function handleCalendarEventDeletion(
          SET google_event_id=${"b" + random().replace(/[^0-9a-f]/g, "") + mapping.schedule_id.replaceAll("-", "")},
              etag=NULL,
              sync_status='pending',
+             published_hash=NULL,
+             published_start=NULL,
+             published_end=NULL,
              deletion_count=${count},
              last_deleted_at=now()
        WHERE schedule_id=${mapping.schedule_id}
@@ -690,7 +697,7 @@ export async function inbound(
           Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime) ===
             mapping.duration * 60000
         ) {
-          await sql`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+          await sql`UPDATE calendar_events SET etag=${event.etag},sync_status='synced',published_hash=NULL,published_start=${event.start?.dateTime ?? null},published_end=${event.end?.dateTime ?? null} WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
           continue;
         }
         const at = new Date(event.start.dateTime),
@@ -706,7 +713,7 @@ export async function inbound(
           `;
           if (!active?.connected || Number(active.generation) !== generation) return;
           await tx`UPDATE review_schedules SET scheduled_at=${at},duration=${duration},mode='manual',adjustment_reason='Moved in Google Calendar' WHERE id=${mapping.schedule_id} AND status='pending'`;
-          await tx`UPDATE calendar_events SET etag=${event.etag},sync_status='synced' WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
+          await tx`UPDATE calendar_events SET etag=${event.etag},sync_status='synced',published_hash=NULL,published_start=${event.start?.dateTime ?? null},published_end=${event.end?.dateTime ?? null} WHERE schedule_id=${mapping.schedule_id} AND EXISTS(SELECT 1 FROM calendar_connections WHERE user_id=${user} AND connected AND generation=${generation})`;
           await tx`UPDATE topics SET next_review_at=${at} WHERE id=${mapping.topic_id} AND user_id=${user}`;
         });
       }
