@@ -43,8 +43,7 @@ export const historyInput = z.strictObject({
   ...historyFilter,
   sort: z.enum(["newest", "oldest"]).default("newest"),
 });
-export const topicHistoryInput = z.strictObject({
-  ...page,
+export const topicHistoryInput = historyInput.extend({
   topicId: id,
   sort: z.enum(["newest", "oldest"]).default("oldest"),
 });
