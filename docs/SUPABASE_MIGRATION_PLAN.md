@@ -224,6 +224,7 @@ This section records changes made after the original migration plan was written.
 
 - Corrected Vercel rewrites for the MCP OAuth authorization-server and protected-resource discovery paths.
 - Fixed the Supabase account-deletion frontend TypeScript error.
+- Fixed the recent-authentication deletion flow so a stale session redirects to Google and does not submit the destructive request until the user returns with a fresh session; the confirmation dialog resumes after the callback.
 - Strengthened API authentication by checking the Supabase session row and deriving recent authentication time from the JWT AMR claim.
 - Added tests for owner identity, missing/revoked sessions and AMR authentication timestamps.
 - Added a migration-specific CI workflow that includes typecheck, lint, unit tests and a Supabase production build.
