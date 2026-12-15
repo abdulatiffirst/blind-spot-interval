@@ -4,13 +4,7 @@
   "buildCommand": "npm run build:supabase",
   "outputDirectory": "apps/web/dist",
   "functions": {
-    "api/[...path].ts": {
-      "maxDuration": 60,
-      "regions": [
-        "fra1"
-      ]
-    },
-    "api/worker.ts": {
+    "api/index.ts": {
       "maxDuration": 60,
       "regions": [
         "fra1"
@@ -19,20 +13,28 @@
   },
   "rewrites": [
     {
+      "source": "/api",
+      "destination": "/api/index?__bsi_path=/api"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__bsi_path=/api/:path*"
+    },
+    {
       "source": "/authorize",
-      "destination": "/api/oauth/authorize"
+      "destination": "/api/index?__bsi_path=/authorize"
     },
     {
       "source": "/token",
-      "destination": "/api/oauth/token"
+      "destination": "/api/index?__bsi_path=/token"
     },
     {
       "source": "/revoke",
-      "destination": "/api/oauth/revoke"
+      "destination": "/api/index?__bsi_path=/revoke"
     },
     {
       "source": "/register",
-      "destination": "/api/oauth/register"
+      "destination": "/api/index?__bsi_path=/register"
     },
     {
       "source": "/:path((?!api/|\\.well-known/).*)",
