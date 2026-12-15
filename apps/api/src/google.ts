@@ -1059,6 +1059,7 @@ export async function refreshAvailability(
         completedToday,
       });
       await tx`UPDATE review_schedules SET scheduled_at=${choice.start},adjustment_reason=${choice.reason} WHERE id=${row.id}`;
+      await tx`UPDATE topics SET next_review_at=${choice.start} WHERE id=${row.topic_id} AND user_id=${user}`;
     }
   });
 }
