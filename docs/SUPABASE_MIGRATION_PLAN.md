@@ -126,3 +126,14 @@ A dedicated Supabase project must be created in the user's chosen organization. 
 4. Port and test all domain transactions, FSRS-7 behavior and MCP tools.
 5. Prove the MCP Streamable HTTP/OAuth deployment runtime before selecting the hosting target.
 6. Only then prepare a reversible test-data import and parity suite. Production import and cutover still require separate explicit approval.
+
+
+## Compatibility audit result — 16 December 2026
+
+The source audit is documented in [`docs/FIREBASE_SUPABASE_COMPATIBILITY_AUDIT.md`](./FIREBASE_SUPABASE_COMPATIBILITY_AUDIT.md).
+
+The initial schema is a scaffold, not yet feature-complete. Important current Firebase state not yet represented includes user revision/deletion state, topic sort/pending-review projections, memory latest-review metadata, schedule recovery flags, Calendar generation/watch/job metadata, durable worker leases, MCP grants/ephemeral OAuth/client registrations/action confirmations/rate limits, account-deletion workflows, and Web Push settings/devices/queues.
+
+The legacy PostgreSQL API uses its own Google OIDC and cookie-session flow. Current production instead verifies Firebase ID tokens and requires Google sign-in. Therefore the legacy auth implementation is reference material only; it is not a drop-in replacement.
+
+**Gate:** schema reconciliation must be completed before implementing the authentication adapter or importing any production data. Firebase remains the production source of truth.
