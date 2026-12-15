@@ -102,7 +102,7 @@ async function requireActiveAccount(uid: string, tx: any) {
 }
 async function target(uid: string, reviewId: string, tx: any = sql) {
   const [row] = await tx`
-    select s.*,t.title,t.status as topic_status
+    select s.*,t.title,t.status as topic_status,t.importance
     from review_schedules s join topics t on t.id=s.topic_id
     where s.id=${reviewId} and t.user_id=${uid}
   `;
@@ -483,6 +483,18 @@ async function applyAction(
         fail(409, "Requested review time changed. Request a new confirmation.");
     }
     if (phase === "after") {
+      if (
+        name === "create_topic" &&
+        new Date(result.first.scheduled_at).toISOString() !==
+          action.preview.firstReview.scheduledAt
+      )
+        fail(409, "Availability changed. Request a new confirmation.");
+      if (
+        name === "reschedule_review" &&
+        (new Date(result.scheduled_at).toISOString() !== action.preview.start ||
+          (result.adjustment_reason ?? null) !== (action.preview.warning ?? null))
+      )
+        fail(409, "Availability changed. Request a new confirmation.");
       const receipt = receiptFor(name, result);
       await tx`
         update mcp_actions set approval_status='completed',
