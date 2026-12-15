@@ -135,14 +135,16 @@ async function send(subscription: Subscription, data: NotificationPayload) {
 function statusCode(error: unknown) {
   return (error as { statusCode?: number } | null)?.statusCode;
 }
-function asSubscription(device: {
-  endpoint: string;
-  p256dh: string;
-  auth_secret: string;
-}): Subscription {
+const storedSubscriptionSchema = z.object({
+  endpoint: z.string().refine(trustedPushEndpoint),
+  p256dh: key(65).refine((value) => value.startsWith("B")),
+  auth_secret: key(16),
+});
+function asSubscription(device: unknown): Subscription {
+  const row = storedSubscriptionSchema.parse(device);
   return {
-    endpoint: device.endpoint,
-    keys: { p256dh: device.p256dh, auth: device.auth_secret },
+    endpoint: row.endpoint,
+    keys: { p256dh: row.p256dh, auth: row.auth_secret },
   };
 }
 async function profileSettings(tx: Db, userId: string) {
