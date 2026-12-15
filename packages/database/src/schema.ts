@@ -606,7 +606,7 @@ export const mcpActions = pgTable("mcp_actions", {
 }, (table) => [
   foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_actions_user_id_fkey" }).onDelete("cascade"),
   foreignKey({ columns: [table.grantId], foreignColumns: [mcpGrants.id], name: "mcp_actions_grant_id_fkey" }).onDelete("set null"),
-  unique("mcp_actions_user_id_client_id_idempotency_key_key").on(table.userId, table.clientId, table.idempotencyKey),
+  uniqueIndex("mcp_actions_user_client_action_idempotency_key").on(table.userId, table.clientId, table.actionType, table.idempotencyKey),
   index("mcp_actions_expiry").on(table.expiresAt),
   index("mcp_actions_grant_id_idx").on(table.grantId),
   check("mcp_actions_approval_status_check", sql`approval_status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'completed'::text])`),
