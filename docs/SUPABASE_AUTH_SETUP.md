@@ -68,3 +68,16 @@ npm run dev:supabase
 ```
 
 The Supabase API process uses `AUTH_MODE=supabase`; the existing Firebase and legacy development commands are unchanged. Do not run a local Firebase emulator for the Supabase mode.
+
+
+## PostgreSQL connection mode for Vercel
+
+Use the Supabase **Shared Session Pooler** connection string (port `5432`), not the Transaction Pooler (port `6543`). The Calendar worker uses session-level advisory locks to prevent concurrent syncs for the same owner, and the current Postgres.js client pipelines queries. Supabase documents that transaction mode does not preserve session-level locks and that Postgres.js pipelining can hang or mismatch results in that mode.
+
+- Copy the Shared Session Pooler URI from Supabase Dashboard → Connect → Session pooler.
+- Use the pooler username shown by Supabase (typically `postgres.<project-ref>`).
+- Set `DATABASE_POOL_SIZE=1` in Vercel. The application shares this small pool across warm invocations.
+- The database client enforces SSL for Supabase hosts and enables prepared statements in session mode.
+- Do not switch to port `6543` unless the worker's locking and Postgres.js transaction behavior have first been redesigned and tested.
+
+References: [Supabase connection modes and transaction-pooler limitations](https://supabase.com/docs/guides/database/connecting-to-postgres).
