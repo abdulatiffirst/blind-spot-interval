@@ -1,6 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+
+const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("../packages/database/src/index.ts", () => ({ sql: query }));
+
 import { verifyOwnerAccessToken } from "../apps/api/src/supabase-auth.ts";
 
 describe("Supabase single-owner API authentication", () => {
@@ -9,6 +13,8 @@ describe("Supabase single-owner API authentication", () => {
   let privateKey: CryptoKey;
   let previousUrl: string | undefined;
   let previousEmail: string | undefined;
+  const userId = "d2b4c1c0-6d7d-4c0a-a8d2-6b32f1c6c9d1";
+  const sessionId = "a9b4c1c0-6d7d-4c0a-a8d2-6b32f1c6c9d1";
 
   beforeAll(async () => {
     previousUrl = process.env.SUPABASE_URL;
@@ -36,6 +42,11 @@ describe("Supabase single-owner API authentication", () => {
     process.env.OWNER_EMAIL = "owner@example.test";
   });
 
+  beforeEach(() => {
+    query.mockReset();
+    query.mockResolvedValue([{ id: userId }]);
+  });
+
   afterAll(async () => {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
@@ -54,12 +65,14 @@ describe("Supabase single-owner API authentication", () => {
       email,
       role: "authenticated",
       is_anonymous: false,
+      session_id: sessionId,
+      amr: [{ method: "oauth", timestamp: Math.floor(Date.now() / 1000) }],
       ...claims,
     })
       .setProtectedHeader({ alg: "ES256", kid: "bsi-auth-test" })
       .setIssuer(`${baseUrl}/auth/v1`)
       .setAudience("authenticated")
-      .setSubject("d2b4c1c0-6d7d-4c0a-a8d2-6b32f1c6c9d1")
+      .setSubject(userId)
       .setExpirationTime("5m")
       .sign(privateKey);
     return `Bearer ${token}`;
@@ -69,12 +82,14 @@ describe("Supabase single-owner API authentication", () => {
     await expect(verifyOwnerAccessToken(undefined)).rejects.toMatchObject({
       statusCode: 401,
     });
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("rejects a different Google account", async () => {
     await expect(
       verifyOwnerAccessToken(await bearer("other@example.test")),
     ).rejects.toMatchObject({ statusCode: 403 });
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("rejects anonymous JWTs", async () => {
@@ -83,14 +98,35 @@ describe("Supabase single-owner API authentication", () => {
         await bearer("owner@example.test", { is_anonymous: true }),
       ),
     ).rejects.toMatchObject({ statusCode: 403 });
+    expect(query).not.toHaveBeenCalled();
   });
 
-  it("accepts only the configured owner identity", async () => {
+  it("rejects tokens without a Supabase session identifier", async () => {
     await expect(
-      verifyOwnerAccessToken(await bearer("OWNER@example.test")),
-    ).resolves.toEqual({
-      userId: "d2b4c1c0-6d7d-4c0a-a8d2-6b32f1c6c9d1",
+      verifyOwnerAccessToken(
+        await bearer("owner@example.test", { session_id: undefined }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("rejects revoked sessions", async () => {
+    query.mockResolvedValueOnce([]);
+    await expect(
+      verifyOwnerAccessToken(await bearer("owner@example.test")),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("accepts only the configured owner identity and reads authentication time from AMR", async () => {
+    const result = await verifyOwnerAccessToken(
+      await bearer("OWNER@example.test"),
+    );
+    expect(result).toMatchObject({
+      userId,
       email: "owner@example.test",
     });
+    expect(result.authTime).toBeGreaterThan(0);
+    expect(query).toHaveBeenCalledOnce();
   });
 });
