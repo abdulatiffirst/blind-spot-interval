@@ -325,7 +325,7 @@ function analysisDates(timezone: string, start?: string, end?: string, now = Dat
     fail(400, "Select a valid range of at most 366 days");
   return { from, to };
 }
-async function sampleRows(query: Promise<any[]>, totalsOnly = false) {
+async function sampleRows(query: any, totalsOnly = false) {
   if (totalsOnly) {
     const rows = await query;
     return rows.length > analysisLimit
@@ -360,8 +360,10 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { 
         order by t.created_at desc,t.id desc limit ${analysisLimit + 1}
       `;
   const historyQuery = sql`
-    select l.id,l.topic_id,l.completed_at,l.original_rating,l.corrected_at,l.fsrs_log,l.new_state
+    select l.id,l.topic_id,l.completed_at,l.original_rating,l.corrected_at,l.fsrs_log,l.new_state,
+      t.title,s.scheduled_at,s.duration as scheduled_duration
     from review_logs l join topics t on t.id=l.topic_id
+    left join review_schedules s on s.id=l.schedule_id
     where t.user_id=${uid}
       and l.completed_at>=${from.toUTC().toJSDate()}
       and l.completed_at<${to.toUTC().toJSDate()}
@@ -546,11 +548,7 @@ export async function profile(p: Principal) {
     ...rangeSummary(a),
     totalTopics: metrics.totalTopics,
     activeTags: [...new Set(a.topics.filter((t: any) => t.status === "active").flatMap((t: any) => t.tags as string[]))].slice(0, 20),
-    recentActivity: a.reviews.slice(0, 8).map((r: any) => historySummary({
-      ...r,
-      fsrs_log: r.fsrs_log,
-      new_state: r.new_state,
-    })),
+    recentActivity: a.reviews.slice(0, 8).map((r: any) => historySummary(r)),
     upcoming: a.waiting
       .filter((r: any) => new Date(r.scheduled_at).getTime() >= a.now.toMillis())
       .slice(0, 8)
