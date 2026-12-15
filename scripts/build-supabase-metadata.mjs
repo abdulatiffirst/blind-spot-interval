@@ -1,7 +1,10 @@
+import "dotenv/config";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const root = process.cwd();
+if (!process.env.VITE_SUPABASE_URL || !process.env.VITE_SUPABASE_ANON_KEY)
+  throw new Error("VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are required for the Supabase build");
 const directory = resolve(root, "apps/web/dist/.well-known");
 if (process.env.BLIND_SPOT_CONNECT_ENABLED !== "true") {
   rmSync(directory, { recursive: true, force: true });
