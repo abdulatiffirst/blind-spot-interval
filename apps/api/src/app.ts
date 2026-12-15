@@ -58,6 +58,27 @@ export async function buildApp() {
       path === "/api/v1/calendar/callback"
     )
       return;
+
+    if (process.env.AUTH_MODE !== "supabase") {
+      if (path.startsWith("/api/v1/auth/google/")) return;
+      const session = req.cookies.bs_session;
+      if (!session)
+        return reply.code(401).send({ error: "Sign in to continue" });
+      const [row] =
+        await sql`SELECT user_id,csrf FROM sessions WHERE id=${hash(session)} AND expires_at>now()`;
+      if (!row)
+        return reply.code(401).send({ error: "Session expired" });
+      req.userId = row.user_id;
+      req.csrf = row.csrf;
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        (req.headers["x-csrf-token"] !== row.csrf ||
+          req.headers.origin !== appOrigin())
+      )
+        return reply.code(403).send({ error: "CSRF validation failed" });
+      return;
+    }
+
     try {
       const owner = await verifyOwnerAccessToken(req.headers.authorization);
       req.userId = owner.userId;
@@ -83,17 +104,46 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
-  app.get("/api/v1/auth/google/start", async (_req, reply) =>
-    reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" }),
-  );
-  app.get("/api/v1/auth/google/callback", async (_req, reply) =>
-    reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" }),
-  );
-  app.post("/api/v1/auth/logout", async () => ({ ok: true }));
+  app.get("/api/v1/auth/google/start", async (_req, reply) => {
+    if (process.env.AUTH_MODE === "supabase")
+      return reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" });
+    const auth = await google.authorize("login");
+    reply.setCookie("bs_oauth", auth.state, {
+      path: "/api/v1",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 600,
+    });
+    return reply.redirect(auth.url);
+  });
+  app.get("/api/v1/auth/google/callback", async (req, reply) => {
+    if (process.env.AUTH_MODE === "supabase")
+      return reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" });
+    const q = z.object({ code: z.string(), state: z.string() }).parse(req.query);
+    const user = await google.finish("login", q.code, q.state, req.cookies.bs_oauth);
+    const session = random(), csrf = random();
+    await sql`INSERT INTO sessions(id,user_id,csrf,expires_at) VALUES(${hash(session)},${user!.id},${csrf},now()+interval '30 days')`;
+    reply.clearCookie("bs_oauth", { path: "/api/v1" });
+    reply.setCookie("bs_session", session, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 30 * 86400,
+    });
+    return reply.redirect(appOrigin());
+  });
+  app.post("/api/v1/auth/logout", async (req, reply) => {
+    if (process.env.AUTH_MODE === "supabase") return { ok: true };
+    await sql`DELETE FROM sessions WHERE id=${hash(req.cookies.bs_session!)}`;
+    reply.clearCookie("bs_session", { path: "/" });
+    return { ok: true };
+  });
   app.get("/api/v1/me", async (req) => {
     const [user] =
       await sql`SELECT id,email,display_name,timezone FROM users WHERE id=${req.userId}`;
-    return { user, csrf: "" };
+    return { user, csrf: req.csrf };
   });
   app.get("/api/v1/preferences", (req) => service.preferences(req.userId));
   app.patch("/api/v1/preferences/language", async (req) => {
