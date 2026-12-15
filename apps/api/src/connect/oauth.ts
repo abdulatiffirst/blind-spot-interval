@@ -613,6 +613,11 @@ export function oauth(settings: Config) {
         const pending = row.pendingGrant as PendingGrant | undefined;
         if (pending) {
           const all = await grantsFor(row.uid, tx);
+          await tx`
+            update mcp_grants set revoked_at=now(),updated_at=now()
+            where user_id=${row.uid} and revoked_at is null
+              and grant_expires_at<=now()
+          `;
           const active = all.filter(
             (g) =>
               !g.revoked_at &&
@@ -994,7 +999,12 @@ export async function revoke(uid: string, client?: string, expected?: string) {
       `;
     });
   } else {
-    const grant = await matchingGrant(uid, { clientId: client, grantId: expected ?? "" });
+    const [grant] = await sql`
+      select id from mcp_grants
+      where user_id=${uid} and client_id=${client} and revoked_at is null
+        and (${expected ?? null}::text is null or grant_handle=${expected ?? null})
+      order by created_at desc limit 1
+    `;
     if (grant) {
       await sql`
         update mcp_grants set revoked_at=now(),access_token_hash=null,
