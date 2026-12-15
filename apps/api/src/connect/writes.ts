@@ -62,12 +62,21 @@ function actionState(row: any) {
   if (row.approval_status === "rejected") return "cancelled";
   return row.approval_status;
 }
+function displayPreview(preview: any) {
+  return {
+    ...(preview.title !== undefined ? { title: preview.title } : {}),
+    ...(preview.previous !== undefined ? { previous: preview.previous } : {}),
+    ...(preview.duration !== undefined ? { duration: preview.duration } : {}),
+    ...(preview.timezone !== undefined ? { timezone: preview.timezone } : {}),
+    ...(preview.warnings !== undefined ? { warnings: preview.warnings } : {}),
+  };
+}
 function output(row: any) {
   return {
     action: row.action_type,
     application: row.application ?? row.client_id,
     input: row.action_payload,
-    preview: row.preview,
+    preview: displayPreview(row.preview),
     state: actionState(row),
   };
 }
@@ -151,6 +160,7 @@ async function previewAction(uid: string, name: WriteName, raw: Input) {
       duration: input.duration,
       initialKnowledge: input.initialKnowledge,
       importance: input.importance,
+      timezone: p.timezone,
       firstReview: { scheduledAt: choice.start, warning: choice.reason },
       warnings: choice.reason ? [choice.reason] : [],
     };
@@ -158,7 +168,12 @@ async function previewAction(uid: string, name: WriteName, raw: Input) {
   if (name === "complete_review") {
     const input = completeInput.parse(raw);
     const value = await target(uid, input.reviewId);
-    return { ...value, rating: input.rating, warnings: [] as string[] };
+    return {
+      ...value,
+      timezone: (await service.preferences(uid)).timezone,
+      rating: input.rating,
+      warnings: [] as string[],
+    };
   }
   const input = rescheduleInput.parse(raw);
   const value = await target(uid, input.reviewId);
@@ -184,6 +199,7 @@ async function previewAction(uid: string, name: WriteName, raw: Input) {
     title: value.title,
     previous: value.previous,
     duration: value.duration,
+    timezone: p.timezone,
     requestedAt: input.scheduledAt,
     start: choice.start,
     warning: choice.reason,
@@ -359,7 +375,7 @@ export async function requestMutation(
   return {
     state: "confirmation_required",
     confirmationUrl: origin + "/connect/confirm#" + actionId,
-    preview: existing.preview,
+    preview: displayPreview(existing.preview),
   };
 }
 
