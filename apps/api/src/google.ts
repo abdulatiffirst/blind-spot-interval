@@ -413,13 +413,28 @@ export async function outbound(
   const c = await ensureCalendar(user, expectedGeneration);
   if (!c) return;
   const generation = Number(c.generation);
-  const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
-  const sessions =
-    await sql`SELECT s.*,t.title,t.importance,t.status AS topic_status FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND (s.status='pending' OR EXISTS(SELECT 1 FROM calendar_events e WHERE e.schedule_id=s.id AND e.sync_status<>'deleted')) ORDER BY s.created_at`;
+  const path = \`calendars/\${encodeURIComponent(c.calendar_id)}/events\`;
+  const sessions = await sql\`
+    SELECT s.*,t.title,t.importance,t.status AS topic_status
+      FROM review_schedules s
+      JOIN topics t ON t.id=s.topic_id
+     WHERE t.user_id=\${user}
+       AND (
+         s.status='pending'
+         OR EXISTS(
+           SELECT 1 FROM calendar_events e
+            WHERE e.schedule_id=s.id AND e.sync_status<>'deleted'
+         )
+       )
+     ORDER BY s.created_at
+  \`;
+
   for (const s of sessions) {
     if (!(await activeGeneration(user, generation))) return;
-    let [mapping] =
-      await sql`SELECT * FROM calendar_events WHERE schedule_id=${s.id}`;
+    let [mapping] = await sql\`
+      SELECT * FROM calendar_events WHERE schedule_id=\${s.id}
+    \`;
+
     if (
       s.status !== "pending" ||
       s.topic_status === "archived" ||
@@ -427,49 +442,88 @@ export async function outbound(
     ) {
       if (mapping && mapping.sync_status !== "deleted") {
         try {
-          await google(user, `${path}/${mapping.google_event_id}`, { method: "DELETE" }, generation);
-        } catch (e: any) {
-          if (![404, 410].includes(e.status)) throw e;
+          await google(
+            user,
+            \`\${path}/\${mapping.google_event_id}\`,
+            { method: "DELETE" },
+            generation,
+          );
+        } catch (error: any) {
+          if (![404, 410].includes(error.status)) throw error;
         }
-        await sql`
+        await sql\`
           UPDATE calendar_events
-             SET sync_status='deleted'
-           WHERE schedule_id=${s.id}
+             SET sync_status='deleted',
+                 published_hash=NULL,
+                 published_start=NULL,
+                 published_end=NULL
+           WHERE schedule_id=\${s.id}
              AND EXISTS(
                SELECT 1 FROM calendar_connections
-                WHERE user_id=${user} AND connected AND generation=${generation}
+                WHERE user_id=\${user} AND connected AND generation=\${generation}
              )
-        `;
+        \`;
       }
       continue;
     }
+
     if (mapping?.sync_status === "blocked") continue;
-    // IDs use Google's base32hex alphabet; UUID hex is a subset. Keep a stable ID per generation.
-    const eventId = mapping?.google_event_id ?? "b" + s.id.replaceAll("-", "");
+
     if (!mapping) {
-      [mapping] = await sql`
+      const stableId = "b" + hash(\`\${user}:\${s.id}\`).slice(0, 40);
+      [mapping] = await sql\`
         INSERT INTO calendar_events(schedule_id,google_event_id)
-        SELECT ${s.id},${eventId}
+        SELECT \${s.id},\${stableId}
          WHERE EXISTS(
            SELECT 1 FROM calendar_connections
-            WHERE user_id=${user} AND connected AND generation=${generation}
+            WHERE user_id=\${user} AND connected AND generation=\${generation}
          )
         ON CONFLICT(schedule_id) DO UPDATE
           SET schedule_id=EXCLUDED.schedule_id
         RETURNING *
-      `;
+      \`;
+      if (!mapping) continue;
+    } else if (mapping.sync_status === "deleted") {
+      const newId = "b" + hash(random()).slice(0, 40);
+      [mapping] = await sql\`
+        UPDATE calendar_events
+           SET google_event_id=\${newId},
+               etag=NULL,
+               sync_status='pending',
+               published_hash=NULL,
+               published_start=NULL,
+               published_end=NULL,
+               deletion_count=0,
+               last_deleted_at=NULL
+         WHERE schedule_id=\${s.id}
+           AND sync_status='deleted'
+           AND EXISTS(
+             SELECT 1 FROM calendar_connections
+              WHERE user_id=\${user} AND connected AND generation=\${generation}
+           )
+        RETURNING *
+      \`;
       if (!mapping) continue;
     }
-    const materials =
-      await sql`SELECT text FROM topic_materials WHERE topic_id=${s.topic_id} ORDER BY position`;
-    const tags =
-      await sql`SELECT name FROM tags JOIN topic_tags tt ON tt.tag_id=tags.id WHERE tt.topic_id=${s.topic_id}`;
+
+    const eventId = String(mapping.google_event_id);
+    const materials = await sql\`
+      SELECT text FROM topic_materials
+       WHERE topic_id=\${s.topic_id}
+       ORDER BY position
+    \`;
+    const tags = await sql\`
+      SELECT name
+        FROM tags
+        JOIN topic_tags tt ON tt.tag_id=tags.id
+       WHERE tt.topic_id=\${s.topic_id}
+    \`;
     const body = {
-      summary: `Blind Spot · ${s.title}`,
+      summary: \`Blind Spot · \${s.title}\`,
       description: eventDescription(
         s,
         materials as any,
-        tags.map((t) => t.name),
+        tags.map((tag) => tag.name),
       ),
       start: { dateTime: new Date(s.scheduled_at).toISOString() },
       end: {
@@ -477,72 +531,121 @@ export async function outbound(
           new Date(s.scheduled_at).getTime() + s.duration * 60000,
         ).toISOString(),
       },
-      extendedProperties: { private: { blindSpotSchedule: s.id } },
+      extendedProperties: {
+        private: { blindSpotSchedule: s.id, blindSpotOwner: user },
+      },
     };
+    const publishedHash = hash(JSON.stringify(body));
+    if (
+      mapping.sync_status === "synced" &&
+      mapping.published_hash === publishedHash
+    )
+      continue;
+
     let remote: any;
     try {
-      remote = await google(user, `${path}/${eventId}`, {}, generation);
-    } catch (e: any) {
-      if (![404, 410].includes(e.status)) throw e;
+      remote = await google(user, \`\${path}/\${eventId}\`, {}, generation);
+    } catch (error: any) {
+      if (![404, 410].includes(error.status)) throw error;
     }
-    // An ETag protects a concurrent external move from being silently overwritten.
+
+    if (remote?.status === "cancelled") {
+      await handleCalendarEventDeletion(
+        user,
+        {
+          schedule_id: s.id,
+          topic_id: s.topic_id,
+          scheduled_at: s.scheduled_at,
+          duration: s.duration,
+          ideal_due_at: s.ideal_due_at,
+        },
+        eventId,
+        generation,
+      );
+      continue;
+    }
+
     if (
       remote &&
       mapping.etag &&
       remote.etag !== mapping.etag &&
-      new Date(remote.start.dateTime).getTime() !==
-        new Date(s.scheduled_at).getTime()
+      remote.start?.dateTime &&
+      (Date.parse(remote.start.dateTime) !== Date.parse(s.scheduled_at) ||
+        (mapping.published_end &&
+          Date.parse(remote.end?.dateTime) !==
+            Date.parse(mapping.published_end)))
     ) {
       await enqueue(
         sql,
         user,
         "inbound",
-        `outbound-conflict:${eventId}:${generation}`,
+        \`outbound-conflict:\${eventId}:\${generation}\`,
         generation,
       );
       continue;
     }
+
+    const [current] = await sql\`
+      SELECT status,scheduled_at,duration
+        FROM review_schedules
+       WHERE id=\${s.id}
+    \`;
+    if (
+      !current ||
+      current.status !== s.status ||
+      current.scheduled_at !== s.scheduled_at ||
+      current.duration !== s.duration
+    )
+      continue;
+
     let result: any;
-    if (remote)
-      result = await google(
-        user,
-        `${path}/${eventId}`,
-        {
-          method: "PATCH",
-          headers: { "if-match": remote.etag },
-          body,
-        },
-        generation,
-      );
-    else {
+    if (remote) {
+      if (
+        remote.summary === body.summary &&
+        remote.description === body.description &&
+        Date.parse(remote.start?.dateTime) === Date.parse(body.start.dateTime) &&
+        Date.parse(remote.end?.dateTime) === Date.parse(body.end.dateTime)
+      ) {
+        result = remote;
+      } else {
+        result = await google(
+          user,
+          \`\${path}/\${eventId}\`,
+          {
+            method: "PATCH",
+            headers: { "if-match": remote.etag },
+            body,
+          },
+          generation,
+        );
+      }
+    } else {
       try {
         result = await google(
           user,
           path,
-          {
-            method: "POST",
-            body: { id: eventId, ...body },
-          },
+          { method: "POST", body: { id: eventId, ...body } },
           generation,
         );
-      } catch (e: any) {
-        if (e.status !== 409) throw e;
-        result = await google(user, `${path}/${eventId}`, {}, generation);
+      } catch (error: any) {
+        if (error.status !== 409) throw error;
+        result = await google(user, \`\${path}/\${eventId}\`, {}, generation);
       }
     }
-    await sql`
+
+    await sql\`
       UPDATE calendar_events
-         SET etag=${result.etag},
+         SET etag=\${result.etag},
              sync_status='synced',
-             published_hash=${publishedHash},
-             published_start=${body.start.dateTime},
-             published_end=${body.end.dateTime}
-       WHERE schedule_id=${s.id}
+             published_hash=\${publishedHash},
+             published_start=\${body.start.dateTime},
+             published_end=\${body.end.dateTime}
+       WHERE schedule_id=\${s.id}
          AND EXISTS(
            SELECT 1 FROM calendar_connections
-            WHERE user_id=${user} AND connected AND generation=${generation}
+            WHERE user_id=\${user} AND connected AND generation=\${generation}
          )
-    `;
+    \`;
   }
 }
 async function handleCalendarEventDeletion(
