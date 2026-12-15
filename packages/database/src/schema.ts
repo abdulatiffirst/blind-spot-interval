@@ -132,6 +132,7 @@ export const sessions = pgTable(
   },
   (table) => [
     index("sessions_expiry").using("btree", table.expiresAt.asc().nullsLast()),
+    index("sessions_user_id_idx").on(table.userId),
     foreignKey({
       columns: [table.userId],
       foreignColumns: [users.id],
@@ -159,6 +160,7 @@ export const oauthStates = pgTable(
       foreignColumns: [users.id],
       name: "oauth_states_user_id_fkey",
     }).onDelete("cascade"),
+    index("oauth_states_user_id_idx").on(table.userId),
   ],
 );
 
@@ -335,6 +337,7 @@ export const reviewCorrections = pgTable(
       foreignColumns: [reviewLogs.id],
       name: "review_corrections_review_id_fkey",
     }),
+    index("review_corrections_review_id_idx").on(table.reviewId),
   ],
 );
 
@@ -445,6 +448,7 @@ export const syncJobs = pgTable(
       foreignColumns: [users.id],
       name: "sync_jobs_user_id_fkey",
     }).onDelete("cascade"),
+    index("sync_jobs_user_id_idx").on(table.userId),
     unique("sync_jobs_idempotency_key_key").on(table.idempotencyKey),
     check(
       "sync_jobs_status_check",
@@ -470,6 +474,7 @@ export const topicTags = pgTable(
       foreignColumns: [tags.id],
       name: "topic_tags_tag_id_fkey",
     }).onDelete("cascade"),
+    index("topic_tags_tag_id_idx").on(table.tagId),
     primaryKey({
       columns: [table.topicId, table.tagId],
       name: "topic_tags_pkey",
@@ -513,6 +518,8 @@ export const mcpAccounts = pgTable("mcp_accounts", {
   userId: uuid("user_id").primaryKey().notNull(),
   approvalMode: text("approval_mode").default("always_ask").notNull(),
   recentGrantExpiry: timestamp("recent_grant_expiry", { withTimezone: true, mode: "string" }),
+  recentExpiries: jsonb("recent_expiries").default({}).notNull(),
+  authorizationReset: jsonb("authorization_reset"),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 }, (table) => [
   foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_accounts_user_id_fkey" }).onDelete("cascade"),
@@ -534,8 +541,13 @@ export const mcpClients = pgTable("mcp_clients", {
 
 export const mcpGrants = pgTable("mcp_grants", {
   id: uuid().defaultRandom().primaryKey().notNull(),
+  grantHandle: text("grant_handle"),
   userId: uuid("user_id").notNull(),
   clientId: text("client_id").notNull(),
+  clientName: text("client_name"),
+  clientHost: text("client_host"),
+  connectedAt: timestamp("connected_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  grantExpiresAt: timestamp("grant_expires_at", { withTimezone: true, mode: "string" }),
   scopes: text().array().default(sql`'{}'::text[]`).notNull(),
   approvalMode: text("approval_mode").default("always_ask").notNull(),
   accessTokenHash: text("access_token_hash"),
@@ -551,6 +563,9 @@ export const mcpGrants = pgTable("mcp_grants", {
   unique("mcp_grants_access_token_hash_key").on(table.accessTokenHash),
   unique("mcp_grants_refresh_token_hash_key").on(table.refreshTokenHash),
   index("mcp_grants_user_client").on(table.userId, table.clientId),
+  index("mcp_grants_client_id_idx").on(table.clientId),
+  uniqueIndex("mcp_grants_grant_handle_key").on(table.grantHandle).where(sql`grant_handle IS NOT NULL`),
+  uniqueIndex("mcp_grants_active_user_client_key").on(table.userId, table.clientId).where(sql`revoked_at IS NULL`),
   check("mcp_grants_approval_mode_check", sql`approval_mode = ANY (ARRAY['always_ask'::text, 'always_allow'::text])`),
 ]);
 
@@ -566,6 +581,7 @@ export const mcpEphemeral = pgTable("mcp_ephemeral", {
 }, (table) => [
   foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "mcp_ephemeral_user_id_fkey" }).onDelete("cascade"),
   index("mcp_ephemeral_expiry").on(table.expiresAt),
+  index("mcp_ephemeral_user_id_idx").on(table.userId),
 ]);
 
 export const mcpActions = pgTable("mcp_actions", {
@@ -587,6 +603,7 @@ export const mcpActions = pgTable("mcp_actions", {
   foreignKey({ columns: [table.grantId], foreignColumns: [mcpGrants.id], name: "mcp_actions_grant_id_fkey" }).onDelete("set null"),
   unique("mcp_actions_user_id_client_id_idempotency_key_key").on(table.userId, table.clientId, table.idempotencyKey),
   index("mcp_actions_expiry").on(table.expiresAt),
+  index("mcp_actions_grant_id_idx").on(table.grantId),
   check("mcp_actions_approval_status_check", sql`approval_status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'completed'::text])`),
 ]);
 
@@ -645,6 +662,8 @@ export const pushQueue = pgTable("push_queue", {
 }, (table) => [
   foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "push_queue_user_id_fkey" }).onDelete("cascade"),
   foreignKey({ columns: [table.deviceId], foreignColumns: [pushDevices.id], name: "push_queue_device_id_fkey" }).onDelete("cascade"),
+  index("push_queue_device_id_idx").on(table.deviceId),
+  index("push_queue_user_id_idx").on(table.userId),
   unique("push_queue_idempotency_key_key").on(table.idempotencyKey),
   index("push_queue_ready").on(table.status, table.retryAt, table.leaseExpiresAt),
   check("push_queue_status_check", sql`status = ANY (ARRAY['pending'::text, 'running'::text, 'sent'::text, 'failed'::text, 'cancelled'::text])`),
