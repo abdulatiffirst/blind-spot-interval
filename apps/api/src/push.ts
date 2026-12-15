@@ -422,6 +422,22 @@ export function registerPushRoutes(app: FastifyInstance) {
   );
 }
 
+export async function syncPushTimezone(userId: string, tx: Db = sql) {
+  if (!vapid()) return;
+  const [settings] = await tx`
+    SELECT enabled,preferences FROM push_settings WHERE user_id=${userId}
+  `;
+  if (!settings?.enabled) return;
+  const profile = await profileSettings(tx, userId);
+  await scheduleDaily(
+    tx,
+    userId,
+    preferences(settings.preferences),
+    profile.timezone,
+    await activeDeviceCount(tx, userId),
+  );
+}
+
 async function claimPushJob() {
   const token = randomUUID();
   const [job] = await sql`
