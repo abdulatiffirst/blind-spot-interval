@@ -410,8 +410,17 @@ export async function buildApp() {
   });
   app.get("/api/v1/calendar/callback", async (req, reply) => {
     const q = z
-      .object({ code: z.string(), state: z.string() })
+      .object({
+        code: z.string().optional(),
+        state: z.string(),
+        error: z.string().optional(),
+      })
       .parse(req.query);
+    if (q.error || !q.code) {
+      await google.cancelAuthorization(q.state, req.cookies.bs_calendar_oauth);
+      reply.clearCookie("bs_calendar_oauth", { path: "/api/v1" });
+      return reply.redirect(appOrigin() + "/?section=Calendar");
+    }
     await google.finish(
       "calendar",
       q.code,
