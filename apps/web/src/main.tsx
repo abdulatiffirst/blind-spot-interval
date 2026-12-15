@@ -6,10 +6,11 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/600.css";
 import "./style.css";
-import { connectFlow, usesFirebase } from "./auth-mode";
+import { connectFlow, usesFirebase, usesLegacy, usesSupabase } from "./auth-mode";
 import { translate, useLanguage } from "./i18n";
 import { legalPath } from "./legal";
 import { useFirebaseSession } from "./useFirebaseSession";
+import { useSupabaseSession } from "./useSupabaseSession";
 import { useTheme } from "./useTheme";
 import { SignIn } from "./views/SignIn";
 import { standalone, startAppWorker } from "./pwa";
@@ -60,7 +61,9 @@ class AppBoundary extends React.Component<
 
 function Entry() {
   const language = useLanguage();
-  const auth = useFirebaseSession(usesFirebase);
+  const firebaseAuth = useFirebaseSession(usesFirebase);
+  const supabaseAuth = useSupabaseSession(usesSupabase);
+  const auth = usesSupabase ? supabaseAuth : firebaseAuth;
   const theme = useTheme();
   const [openedWorkspace, setOpenedWorkspace] = useState(false);
   const hasIdentity = !!auth.identity;
@@ -107,7 +110,7 @@ function Entry() {
       .querySelector('meta[name="description"]')
       ?.setAttribute("content", document.title);
   }, [language]);
-  if (!usesFirebase || connectFlow || hasIdentity || openedWorkspace)
+  if (usesLegacy || connectFlow || hasIdentity || openedWorkspace)
     return (
       <Suspense fallback={<Loading />}>
         <Workspace auth={auth} theme={theme} />
