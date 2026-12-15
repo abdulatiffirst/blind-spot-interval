@@ -21,6 +21,7 @@ describe("Supabase Web Push scheduling", () => {
       false,
     );
     expect(trustedPushEndpoint("https://example.com/push")).toBe(false);
+    expect(trustedPushEndpoint("https://127.0.0.1/push")).toBe(false);
     expect(
       trustedPushEndpoint("https://user:password@fcm.googleapis.com/fcm/send/x"),
     ).toBe(false);
