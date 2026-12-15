@@ -23,7 +23,11 @@ import {
 } from "../../../packages/shared/src/index.ts";
 import type { TransactionSql } from "postgres";
 type Tx = TransactionSql;
-export type MutationGuard = (tx: Tx, result: any) => Promise<void>;
+export type MutationGuard = (
+  tx: Tx,
+  result: any,
+  phase?: "before" | "after",
+) => Promise<void>;
 type TopicRecord = {
   id: string;
   user_id: string;
@@ -258,6 +262,7 @@ export async function createTopic(
   let id = "";
   await sql.begin(async (tx) => {
     await lock(tx, user);
+    await guard?.(tx, null, "before");
     if (idempotencyKey) {
       const [existing] =
         await tx`SELECT id FROM topics WHERE user_id=${user} AND idempotency_key=${idempotencyKey}`;
@@ -265,7 +270,7 @@ export async function createTopic(
         id = existing.id;
         if (guard) {
           const current = await details(user, id, tx);
-          await guard(tx, { topic: current, first: current.schedule });
+          await guard(tx, { topic: current, first: current.schedule }, "after");
         }
         return;
       }
@@ -290,7 +295,7 @@ export async function createTopic(
       },
     );
     await enqueue(tx, user);
-    await guard?.(tx, { topic, first });
+    await guard?.(tx, { topic, first }, "after");
   });
   return details(user, id);
 }
@@ -367,6 +372,7 @@ export async function reschedule(
     const [s] =
       await tx`SELECT s.*,t.user_id,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE s.id=${id} AND t.user_id=${user} AND s.status='pending'`;
     if (!s) fail(404, "Pending review not found");
+    await options.guard?.(tx, { schedule: s }, "before");
     const p = await preferences(user, tx);
     const now = new Date();
     const result = schedule({
@@ -384,7 +390,7 @@ export async function reschedule(
     await enqueue(tx, user);
     if (options.guard) {
       const [updated] = await tx`SELECT * FROM review_schedules WHERE id=${id}`;
-      await options.guard(tx, updated);
+      await options.guard(tx, updated, "after");
     }
   });
 }
@@ -400,13 +406,14 @@ export async function complete(
     const [s] =
       await tx`SELECT s.*,t.user_id,t.target_retention FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE s.id=${scheduleId} AND t.user_id=${user}`;
     if (!s) fail(404, "Review not found");
+    await guard?.(tx, { schedule: s }, "before");
     const [existing] =
       await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
     if (existing && !correction) {
       const [pending] =
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
       const duplicate = { duplicate: true, review: existing, next: pending ?? null };
-      await guard?.(tx, duplicate);
+      await guard?.(tx, duplicate, "after");
       return duplicate;
     }
     if (!existing && s.status !== "pending")
@@ -463,7 +470,7 @@ export async function complete(
     await enqueue(tx, user);
     const [review] = await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
     const completed = { duplicate: false, review, next };
-    await guard?.(tx, completed);
+    await guard?.(tx, completed, "after");
     return completed;
   });
 }
