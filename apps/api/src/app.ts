@@ -16,6 +16,7 @@ import * as service from "./service.ts";
 import * as google from "./google.ts";
 import { appOrigin, hash, random } from "./security.ts";
 import { verifyOwnerAccessToken } from "./supabase-auth.ts";
+import { connectApp } from "./connect/app.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
@@ -38,6 +39,13 @@ export async function buildApp() {
   await app.register(cookie);
   await app.register(helmet);
   await app.register(rateLimit, { max: 150, timeWindow: "1 minute" });
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string" },
+    (_req, body, done) => {
+      done(null, Object.fromEntries(new URLSearchParams(body as string)));
+    },
+  );
   app.setErrorHandler((e: any, _req, reply) => {
     if (e instanceof z.ZodError)
       return reply
@@ -55,7 +63,10 @@ export async function buildApp() {
     if (
       path === "/health" ||
       path === "/api/v1/webhooks/google-calendar" ||
-      path === "/api/v1/calendar/callback"
+      path === "/api/v1/calendar/callback" ||
+      path === "/api/mcp" ||
+      ["/authorize", "/token", "/revoke", "/register"].includes(path) ||
+      path.startsWith("/.well-known/oauth-")
     )
       return;
 
@@ -104,6 +115,30 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
+  const forwardConnect = (req: any, reply: any) => {
+    const raw = req.raw as typeof req.raw & {
+      body?: unknown;
+      bsiUserId?: string;
+    };
+    raw.body = req.body;
+    raw.bsiUserId = req.userId;
+    reply.hijack();
+    connectApp()(raw, reply.raw);
+  };
+  for (const path of [
+    "/authorize",
+    "/token",
+    "/revoke",
+    "/register",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/*",
+    "/api/mcp",
+    "/api/v1/connect",
+    "/api/v1/connect/*",
+  ]) {
+    app.all(path, forwardConnect);
+  }
   app.get("/api/v1/auth/google/start", async (_req, reply) => {
     if (process.env.AUTH_MODE === "supabase")
       return reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" });
