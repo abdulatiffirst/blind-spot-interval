@@ -26,7 +26,7 @@ export function useSupabaseSession(enabled: boolean) {
     import("./supabase-auth")
       .then(async ({ observeAuth }) => {
         if (controller.signal.aborted) return;
-        unsubscribe = await observeAuth(
+        const stop = await observeAuth(
           (user) => {
             if (controller.signal.aborted) return;
             clearTimeout(timeout);
@@ -41,6 +41,8 @@ export function useSupabaseSession(enabled: boolean) {
             setReady(true);
           },
         );
+        if (controller.signal.aborted) stop();
+        else unsubscribe = stop;
       })
       .catch(() => {
         if (!controller.signal.aborted) {
