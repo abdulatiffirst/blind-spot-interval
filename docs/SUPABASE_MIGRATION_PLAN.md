@@ -173,3 +173,17 @@ No Supabase Auth account has been created. No Firebase production resource, live
 ### Remaining feature-parity work
 
 Authentication is only the foundation, not the completed migration. MCP OAuth/Streamable HTTP, all MCP read/write tools and approval flows, full Calendar worker/reconciliation, push notifications, account deletion, offline persistence and multi-device conflict handling still require porting and acceptance tests. Do not mark migration complete until those features work end-to-end.
+
+
+## Final hosting target and deployment authorization
+
+The completed Supabase-backed application must be deployed to Vercel after the migration is fully implemented and all required acceptance tests pass. The user has explicitly authorized this final Vercel deployment as part of the completion task.
+
+Deployment is a final release gate, not an intermediate migration step:
+- Do not deploy an incomplete or partially migrated application.
+- Before deployment, verify the production build, automated tests, Supabase Auth and owner allowlist, database/RLS policies, all topic and review flows, FSRS-7 scheduling, offline and multi-device synchronization, MCP OAuth and Streamable HTTP behavior, Google Calendar synchronization and durable jobs, push behavior where supported, export/deletion, and security checks.
+- Confirm that Vercel runtime capabilities support the chosen MCP and worker architecture; use an appropriate separate durable runtime if Vercel Functions cannot provide required long-lived or background behavior.
+- Configure production secrets only in Vercel's encrypted environment settings; never commit them or expose service-role credentials to the browser.
+- Deploy a preview first, run end-to-end smoke tests against the preview, then promote/deploy production.
+- Keep the existing Firebase production site and data intact until the Vercel production deployment has been verified. Do not delete Firebase resources or perform an irreversible cutover without a separate explicit instruction.
+- Target hosting: Vercel. Target database/auth: the existing Supabase project `blind-spot-interval`.
