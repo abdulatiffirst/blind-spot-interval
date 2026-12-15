@@ -369,7 +369,8 @@ export function eventDescription(
   materials: { text: string }[],
   tags: string[],
 ) {
-  return `Study materials:\n${materials.map((m) => "• " + escapeDescription(m.text)).join("\n")}\n\nTags: ${tags.map(escapeDescription).join(", ")}\nImportance: ${topic.importance ?? "Not set"}/5\n\nOpen Blind Spot Interval to review and rate your recall:\n${appOrigin()}/?review=${topic.id}`;
+  const topicId = topic.topic_id ?? topic.id;
+  return `Study materials:\n${materials.map((m) => "• " + escapeDescription(m.text)).join("\n")}\n\nTags: ${tags.map(escapeDescription).join(", ")}\nImportance: ${topic.importance ?? "Not set"}/5\n\nOpen Blind Spot Interval to review and rate your recall:\n${appOrigin()}/?review=${topicId}`;
 }
 export async function ensureCalendar(
   user: string,
