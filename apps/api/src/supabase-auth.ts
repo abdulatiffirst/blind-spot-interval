@@ -42,6 +42,8 @@ export async function verifyOwnerAccessToken(header: string | undefined) {
     typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
   if (
     typeof payload.sub !== "string" ||
+    payload.role !== "authenticated" ||
+    payload.is_anonymous === true ||
     !email ||
     email !== ownerEmail
   )
