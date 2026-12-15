@@ -46,7 +46,12 @@ export async function api(
 }
 
 export async function connectCalendar() {
-  if (usesSupabase || !usesFirebase) {
+  if (usesSupabase) {
+    const result = await api("/calendar/connect-url");
+    location.assign(result.url);
+    return;
+  }
+  if (!usesFirebase) {
     location.assign("/api/v1/calendar/connect");
     return;
   }
