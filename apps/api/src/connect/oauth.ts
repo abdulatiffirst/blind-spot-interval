@@ -435,9 +435,9 @@ export function oauth(settings: Config) {
                 ${registered.client_id},
                 ${clientSecret ? digest(clientSecret) : null},
                 ${registered.client_name},
-                ${sql.array(registered.redirect_uris, "text")},
-                ${sql.array(registered.grant_types, "text")},
-                ${sql.array(registered.response_types, "text")},
+                ${sql.array(registered.redirect_uris, 1009)},
+                ${sql.array(registered.grant_types, 1009)},
+                ${sql.array(registered.response_types, 1009)},
                 ${registered.token_endpoint_auth_method},
                 ${sql.json({
                   client_id_issued_at: issuedAt,
@@ -657,7 +657,7 @@ export function oauth(settings: Config) {
               approval_mode,connected_at,grant_expires_at
             ) values(
               ${row.grantId},${row.uid},${row.clientId},${pending.name},
-              ${pending.host},${tx.array(row.scopes,"text")},
+              ${pending.host},${tx.array(row.scopes,1009)},
               'always_ask',now(),now()+interval '90 days'
             )
           `;
@@ -699,7 +699,7 @@ export function oauth(settings: Config) {
           row.payload.resource !== resource
         )
           throw new InvalidGrantError("Invalid or expired refresh token");
-        const grant = await matchingGrant(row.payload.uid, row.payload, tx);
+        const grant = await matchingGrant(row.payload.uid, row.payload as Principal, tx);
         if (!grant) throw new InvalidGrantError("Grant revoked");
         if (row.consumed_at) {
           await tx`
@@ -747,7 +747,7 @@ export function oauth(settings: Config) {
         !row ||
         !fresh(row) ||
         row.payload.resource !== resource ||
-        !(await activeGrant(row.payload.uid, row.payload))
+        !(await activeGrant(row.payload.uid, row.payload as Principal))
       )
         throw new InvalidTokenError("Invalid, expired or revoked token");
       if (!(await activeIdentity(row.payload.uid)))
