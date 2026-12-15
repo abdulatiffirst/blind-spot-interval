@@ -44,7 +44,6 @@ type Input =
 const expiry = (ms: number) => new Date(Date.now() + ms);
 const approvalMillis = 10 * 60_000;
 const actionMillis = 15 * 60_000;
-const receiptMillis = 7 * 86400_000;
 
 class AutomaticApprovalChanged extends Error {}
 
