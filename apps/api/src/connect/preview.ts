@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { coldStart } from "../../../../packages/memory-engine/src/index.ts";
-import { schedule } from "../../../../packages/calendar-scheduler/src/index.ts";
+import { schedule, type Busy } from "../../../../packages/calendar-scheduler/src/index.ts";
 import * as service from "../service.ts";
 import * as google from "../google.ts";
 
@@ -14,7 +14,7 @@ export async function preview(uid: string, input: z.infer<typeof previewInput>) 
   const now = new Date();
   const preferences = await service.preferences(uid);
   const ideal = coldStart(now, input.knowledge ?? null, preferences.timezone);
-  let external;
+  let external: Busy[];
   try {
     external = await google.primaryBusy(uid, undefined, input.duration);
   } catch {
