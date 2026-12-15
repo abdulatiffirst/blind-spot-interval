@@ -43,6 +43,24 @@ export async function authorize(kind: "login" | "calendar", user?: string) {
     nonce = random(),
     verifier = random();
   await sql`INSERT INTO oauth_states(id,kind,user_id,nonce,verifier,expires_at) VALUES(${hash(state)},${kind},${user ?? null},${nonce},${verifier},now()+interval '10 minutes')`;
+  if (kind === "calendar") {
+    const [reserved] = await sql`
+      INSERT INTO calendar_connections(
+        user_id,encrypted_tokens,scopes,connected,oauth_lock_token,oauth_lock_expires_at
+      )
+      VALUES(${user!},'','',false,${hash(state)},now()+interval '10 minutes')
+      ON CONFLICT(user_id) DO UPDATE
+        SET oauth_lock_token=EXCLUDED.oauth_lock_token,
+            oauth_lock_expires_at=EXCLUDED.oauth_lock_expires_at
+        WHERE calendar_connections.oauth_lock_expires_at IS NULL
+           OR calendar_connections.oauth_lock_expires_at<now()
+      RETURNING user_id
+    `;
+    if (!reserved) {
+      await sql`DELETE FROM oauth_states WHERE id=${hash(state)}`;
+      fail(409, "Calendar authorization is already in progress");
+    }
+  }
   const query = new URLSearchParams({
     client_id: c.client_id,
     redirect_uri: callback(kind),
@@ -123,8 +141,50 @@ export async function finish(
     )
   )
     fail(400, "Calendar permissions were not granted");
-  await sql`INSERT INTO calendar_connections(user_id,encrypted_tokens,scopes) VALUES(${calendarUser!},${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},${tokens.scope}) ON CONFLICT(user_id) DO UPDATE SET encrypted_tokens=excluded.encrypted_tokens,scopes=excluded.scopes,connected=true,error=null`;
-  await enqueue(sql, calendarUser!);
+  const [connection] = await sql`
+    INSERT INTO calendar_connections(
+      user_id,encrypted_tokens,scopes,connected,generation
+    )
+    VALUES(
+      ${calendarUser!},
+      ${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},
+      ${tokens.scope},true,1
+    )
+    ON CONFLICT(user_id) DO UPDATE
+      SET encrypted_tokens=EXCLUDED.encrypted_tokens,
+          scopes=EXCLUDED.scopes,
+          connected=true,
+          generation=calendar_connections.generation+1,
+          sync_token=NULL,
+          channel_id=NULL,
+          channel_token=NULL,
+          channel_message=NULL,
+          resource_id=NULL,
+          channel_expires_at=NULL,
+          pending_channel_id=NULL,
+          pending_channel_token=NULL,
+          pending_channel_message=NULL,
+          pending_resource_id=NULL,
+          pending_channel_expires_at=NULL,
+          inbound_job_id=NULL,
+          outbound_job_id=NULL,
+          watch_job_id=NULL,
+          next_reconcile_at=NULL,
+          oauth_lock_token=NULL,
+          oauth_lock_expires_at=NULL,
+          error=NULL
+      WHERE calendar_connections.oauth_lock_token=${stored.id}
+        AND calendar_connections.oauth_lock_expires_at>now()
+    RETURNING generation
+  `;
+  if (!connection) fail(409, "Calendar authorization expired or was replaced");
+  await enqueue(
+    sql,
+    calendarUser!,
+    "reconcile",
+    `calendar-connect:${calendarUser!}:${connection.generation}`,
+    Number(connection.generation),
+  );
   return null;
 }
 export async function google(
@@ -135,12 +195,20 @@ export async function google(
     body?: unknown;
     headers?: Record<string, string>;
   } = {},
+  expectedGeneration?: number,
 ) {
-  const [connection] =
-    await sql`SELECT * FROM calendar_connections WHERE user_id=${user} AND connected`;
-  if (!connection) fail(409, "Calendar is disconnected");
+  const [connection] = await sql`
+    SELECT *
+      FROM calendar_connections
+     WHERE user_id=${user}
+       AND connected
+       AND (${expectedGeneration ?? null}::bigint IS NULL
+         OR generation=${expectedGeneration ?? null}::bigint)
+  `;
+  if (!connection) fail(409, "Calendar connection changed or is disconnected");
   let tokens = decrypt(connection.encrypted_tokens);
   if (tokens.expires_at < Date.now() + 60000) {
+    const previousCiphertext = connection.encrypted_tokens;
     const refreshed = await tokenRequest({
       refresh_token: tokens.refresh_token,
       grant_type: "refresh_token",
@@ -150,7 +218,26 @@ export async function google(
       ...refreshed,
       expires_at: Date.now() + refreshed.expires_in * 1000,
     };
-    await sql`UPDATE calendar_connections SET encrypted_tokens=${encrypt(tokens)} WHERE user_id=${user}`;
+    const [saved] = await sql`
+      UPDATE calendar_connections
+         SET encrypted_tokens=${encrypt(tokens)}
+       WHERE user_id=${user}
+         AND connected
+         AND generation=${Number(connection.generation)}
+         AND encrypted_tokens=${previousCiphertext}
+      RETURNING user_id
+    `;
+    if (!saved) {
+      const [latest] = await sql`
+        SELECT encrypted_tokens
+          FROM calendar_connections
+         WHERE user_id=${user}
+           AND connected
+           AND generation=${Number(connection.generation)}
+      `;
+      if (!latest) fail(409, "Calendar connection changed during token refresh");
+      tokens = decrypt(latest.encrypted_tokens);
+    }
   }
   const r = await fetch(`https://www.googleapis.com/calendar/v3/${path}`, {
     method: options.method ?? "GET",
