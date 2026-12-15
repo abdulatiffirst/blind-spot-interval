@@ -1,4 +1,5 @@
 import { usesSupabase } from "./auth-mode";
+import type { User } from "firebase/auth";
 
 type SupabaseUser = {
   id: string;
@@ -11,12 +12,7 @@ type StoredSession = {
   expires_at: number;
   user: SupabaseUser;
 };
-export type AuthIdentity = {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  getIdToken: () => Promise<string>;
-};
+export type AuthIdentity = User;
 const storageKey = "blind-spot-supabase-session";
 const verifierKey = "blind-spot-supabase-pkce-verifier";
 let refreshInFlight: Promise<StoredSession | null> | undefined;
@@ -58,7 +54,7 @@ function asIdentity(user: SupabaseUser): AuthIdentity {
       String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? "") ||
       null,
     getIdToken: authToken,
-  };
+  } as unknown as AuthIdentity;
 }
 async function request<T>(
   path: string,
@@ -156,7 +152,7 @@ async function validSession() {
     session = await refreshSession();
   return session;
 }
-export async function authToken() {
+export async function authToken(_user?: AuthIdentity) {
   const session = await validSession();
   return session?.access_token ?? null;
 }
@@ -201,7 +197,7 @@ export async function observeAuth(
 }
 export async function login() {
   if (!usesSupabase) throw new Error("Supabase authentication is not active.");
-  const { url, key } = config();
+  const { url } = config();
   const verifier = randomVerifier();
   sessionStorage.setItem(verifierKey, verifier);
   const challenge = await pkceChallenge(verifier);
