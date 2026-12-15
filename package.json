@@ -40,7 +40,9 @@
     "test:e2e:firebase": "npm run functions:build && node scripts/emulators.mjs emulators:exec --headless --only auth,firestore,functions \"playwright test --config playwright.firebase.config.ts\"",
     "firebase:worker": "tsx scripts/firebase-worker.ts",
     "dev:functions": "npm run build:watch -w functions",
-    "test:connect": "node scripts/test-connect.mjs"
+    "test:connect": "node scripts/test-connect.mjs",
+    "dev:web:supabase": "cross-env VITE_BACKEND=supabase vite --config apps/web/vite.config.ts --host 0.0.0.0 --port 5173 --strictPort",
+    "dev:supabase": "concurrently -k \"npm:dev:api\" \"npm:dev:web:supabase\" \"npm:dev:worker\""
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
