@@ -120,7 +120,7 @@ Set the result as the server-only Vercel variable `WORKER_SECRET`. Do not expose
 Generate a VAPID key pair locally:
 
 ```bash
-npx web-push generate-vapid-keys --json
+npm exec --workspace functions -- web-push generate-vapid-keys --json
 ```
 
 Set `WEB_PUSH_VAPID` as a server-only JSON value containing:
