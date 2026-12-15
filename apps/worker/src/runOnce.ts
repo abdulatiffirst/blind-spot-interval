@@ -7,6 +7,7 @@ import {
 } from "../../api/src/google.ts";
 import { enqueue } from "../../api/src/service.ts";
 import { processDeletions } from "../../api/src/account-deletion.ts";
+import { deliverPush } from "../../api/src/push.ts";
 
 let lastMaintenance = 0;
 
@@ -29,6 +30,8 @@ async function maintenance() {
     sql`delete from mcp_actions where expires_at<now()`,
     sql`delete from rate_limits where expires_at<now()`,
     sql`delete from sync_jobs where status in ('done','failed') and created_at<now()-interval '30 days'`,
+    sql`update push_queue set status='cancelled',lease_token=null,lease_expires_at=null where status in ('pending','running') and expires_at<now()`,
+    sql`delete from push_queue where status in ('sent','failed','cancelled') and created_at<now()-interval '30 days'`,
   ]);
   lastMaintenance = Date.now();
 }
@@ -50,6 +53,7 @@ async function processJob(job: any) {
 
 export async function runOnce(batchSize = 3) {
   await maintenance();
+  const push = await deliverPush(2);
   const deletions = await processDeletions(1);
   let processed = 0;
   let failed = 0;
@@ -101,5 +105,5 @@ export async function runOnce(batchSize = 3) {
       failed++;
     }
   }
-  return { processed, failed, deletions: deletions.processed };
+  return { processed, failed, deletions: deletions.processed, push };
 }
