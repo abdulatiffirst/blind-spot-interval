@@ -146,3 +146,30 @@ AI remains outside the BSI product UI. AI clients interact through MCP only.
 4. Port topic/review persistence and validate FSRS-7 with synthetic test data.
 5. Prove MCP hosting compatibility before moving the MCP server.
 6. Port Calendar and durable worker behavior.
+
+
+## Single-owner authentication implementation progress
+
+- Added a browser Supabase Auth PKCE flow using Google OAuth, session persistence, refresh-token rotation, cross-tab session updates and sign-out.
+- The React entry point selects Supabase Auth only when `VITE_BACKEND=supabase`; existing Firebase and legacy auth modes remain available for the untouched production path and existing tests.
+- Added Fastify JWT verification against the Supabase project's JWKS endpoint. Supabase-mode API requests require the `authenticated` JWT role, reject anonymous sessions, and match the token email against `OWNER_EMAIL`.
+- Added a database-side Auth trigger that rejects all providers except Google and rejects every email except the configured owner. The owner email is intentionally unset, so account creation currently fails closed.
+- Added an Auth trigger that automatically creates the matching `public.users` profile using the exact `auth.users.id` UUID.
+- Applied both single-owner guard migrations to the Supabase project. Verification showed zero Auth users, zero application users, zero topics, and both database triggers present.
+- Added `AUTH_MODE=supabase` to the dedicated local API command, `npm run dev:supabase`, and a safe `.env.supabase.example` template. The old cookie-based API auth remains available only outside Supabase mode so existing legacy tests and reference behavior are not broken.
+- Added an authenticated Calendar OAuth URL endpoint so the Supabase bearer token is sent before redirecting the browser to Google's consent screen.
+- A Supabase-specific TypeScript check passed after the first complete auth implementation. A later CI run exposed a missing import in the preserved legacy auth branch; this was corrected. The newest CI run is still pending.
+- The general CI run previously passed lint and production build, but its legacy test suite failed because the API was temporarily enforcing Supabase JWT auth in the default test mode. The API now selects the legacy cookie path unless `AUTH_MODE=supabase`; the rerun is pending.
+
+### Configuration still required before a real sign-in
+
+1. The owner must provide the exact Google account email. It will be set in Supabase's private `private.owner_config` row and in the API's `OWNER_EMAIL` environment variable; it will not be committed to Git.
+2. Enable Google as the only Supabase Auth provider and configure its Google OAuth credentials and redirect URLs.
+3. Add local Supabase URL, public anon/publishable key and database pooler URL to the local environment file.
+4. Configure Calendar's separate Google OAuth client and encryption key when Calendar migration testing begins.
+
+No Supabase Auth account has been created. No Firebase production resource, live user data, deployment, or production traffic has been changed.
+
+### Remaining feature-parity work
+
+Authentication is only the foundation, not the completed migration. MCP OAuth/Streamable HTTP, all MCP read/write tools and approval flows, full Calendar worker/reconciliation, push notifications, account deletion, offline persistence and multi-device conflict handling still require porting and acceptance tests. Do not mark migration complete until those features work end-to-end.
