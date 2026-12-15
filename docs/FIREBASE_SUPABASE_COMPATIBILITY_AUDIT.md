@@ -111,3 +111,8 @@ Do not implement the auth cutover or import production data against the initial 
 - Important adapter requirement: current Firestore `topicMaterials/{topicId}` stores an `items` array, while SQL stores one material per row. The adapter must map the array to ordered rows and reconstruct it on reads.
 - Important transaction requirement: current `mutate()` increments the owner user's revision inside the same Firestore transaction as domain writes. The PostgreSQL adapter must serialize per-user mutations and increment `revision` atomically; independent CRUD statements are not equivalent.
 - No auth adapter, production import, MCP deployment, Calendar migration or production cutover has been performed.
+
+
+## Schema expansion — 16 December 2026
+
+Applied Supabase migration `add_firebase_operational_state` to the new, empty project. It is additive and does not import or modify Firebase production data. It adds user deletion state; topic projections; latest-review metadata; schedule recovery state; Calendar generation, pending-watch, reconciliation and job-pointer fields; Calendar event published snapshots; durable job generation, schedule lists and leases; per-user sync and Calendar OAuth locks; account-deletion workflow; MCP client/grant/ephemeral/action/configuration/rate-limit tables; and Web Push settings/devices/queue tables. All new operational tables have RLS enabled and no authenticated-client policies. This is a target-schema scaffold: exact field mapping, constraints and transaction semantics still require comparison with source call sites and tests before adapters are implemented.
