@@ -128,3 +128,8 @@ The existing Drizzle schema was partially aligned with the deployed target schem
 - Calendar connection generation/pending-watch/reconciliation fields, Calendar event published snapshots, and sync-job generation/lease fields were added.
 
 This is not yet a complete Drizzle schema: the new operational tables (MCP, locks, deletion queue, push and rate-limit state) still need typed declarations, and the repository has not yet been typechecked in a build environment. Do not use the current Drizzle schema for production writes until schema parity and compile/integration tests pass.
+
+
+## Scope change — clean Supabase installation
+
+The user confirmed that no Firebase application data needs to be migrated. The Supabase project is intentionally a fresh install. Firebase UID and Google-subject compatibility are not required. The application profile now uses the Supabase Auth UUID directly as `public.users.id`; the previous `auth_user_id`, `firebase_uid`, and `google_sub` bridge fields were removed from the empty Supabase schema. No production Firebase records were imported.
