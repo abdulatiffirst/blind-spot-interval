@@ -220,19 +220,11 @@ LIMIT 30;
 
 The job is not installed by this guide because the Vercel origin and worker secret are not yet configured.
 
-## 6. Security review note: private owner configuration
+## 6. Security: private owner configuration
 
-The Supabase table inspector flagged `private.owner_config` because RLS is currently disabled.
+RLS is enabled on `private.owner_config` with no browser policies. A direct privilege check confirmed that `anon`, `authenticated` and `service_role` have no SELECT access; the trusted `postgres` role owns the table and has access. The private schema remains excluded from the browser Data API.
 
-A direct privilege check confirmed that `anon`, `authenticated` and `service_role` have neither schema usage nor table SELECT access; the `postgres` database role is the only checked role with table access. The private schema must remain excluded from the browser Data API.
-
-The RLS warning remains a defense-in-depth finding. The following is the candidate hardening statement, **not yet applied**:
-
-```sql
-ALTER TABLE private.owner_config ENABLE ROW LEVEL SECURITY;
-```
-
-Review the server connection role and the implications of enabling RLS without policies before applying it. Do not create browser policies for this table.
+The migration is recorded as `20261216040000_private_owner_config_rls`. Do not create browser policies or grant browser roles access to this table. Keep owner configuration server-side only.
 
 ## 7. Production verification
 
