@@ -19,6 +19,7 @@ import { appOrigin, hash, random } from "./security.ts";
 import { verifyOwnerAccessToken } from "./supabase-auth.ts";
 import { connectApp } from "./connect/app.ts";
 import { runOnce } from "../../worker/src/runOnce.ts";
+import { requestDeletion } from "./account-deletion.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
@@ -445,6 +446,11 @@ export async function buildApp() {
       return reply.code(400).send({ error: "Invalid message number" });
     await service.enqueue(sql, c.user_id, "inbound", `webhook:${id}:${number}`);
     return reply.code(204).send();
+  });
+  app.post("/api/v1/account/delete", async (req) => {
+    z.object({ confirm: z.literal(true) }).parse(req.body);
+    await requestDeletion(req.userId, req.authTime ?? 0);
+    return { ok: true, status: "pending" };
   });
   return app;
 }
