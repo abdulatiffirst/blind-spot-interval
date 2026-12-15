@@ -24,6 +24,7 @@ declare module "fastify" {
   interface FastifyRequest {
     userId: string;
     csrf: string;
+    authTime: number;
   }
 }
 export async function buildApp() {
@@ -112,6 +113,7 @@ export async function buildApp() {
       const owner = await verifyOwnerAccessToken(req.headers.authorization);
       req.userId = owner.userId;
       req.csrf = "";
+      req.authTime = owner.authTime;
     } catch (error) {
       const status =
         typeof error === "object" && error && "statusCode" in error
