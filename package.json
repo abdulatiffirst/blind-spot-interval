@@ -43,7 +43,8 @@
     "test:connect": "node scripts/test-connect.mjs",
     "dev:web:supabase": "cross-env VITE_BACKEND=supabase vite --config apps/web/vite.config.ts --host 0.0.0.0 --port 5173 --strictPort",
     "dev:supabase": "concurrently -k \"npm:dev:api:supabase\" \"npm:dev:web:supabase\" \"npm:dev:worker\"",
-    "dev:api:supabase": "cross-env AUTH_MODE=supabase tsx watch apps/api/src/index.ts"
+    "dev:api:supabase": "cross-env AUTH_MODE=supabase tsx watch apps/api/src/index.ts",
+    "build:supabase": "npm run typecheck && cross-env NODE_ENV=production VITE_BACKEND=supabase vite build --config apps/web/vite.config.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
