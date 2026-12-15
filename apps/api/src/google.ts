@@ -99,7 +99,7 @@ export async function finish(
   if (!cookie || hash(cookie) !== hash(state))
     fail(400, "OAuth browser state mismatch");
   const rows =
-    await sql`DELETE FROM oauth_states WHERE id=${hash(state)} AND kind=${kind} AND expires_at>now() RETURNING *`;
+    await sql\`DELETE FROM oauth_states WHERE id=\${hash(state)} AND kind=\${kind} AND expires_at>now() RETURNING *\`;
   const stored = rows[0];
   if (
     !stored ||
@@ -107,12 +107,30 @@ export async function finish(
   )
     fail(400, "Expired or invalid OAuth state");
   const calendarUser = user ?? stored.user_id;
-  const tokens = await tokenRequest({
-    code,
-    code_verifier: stored.verifier,
-    grant_type: "authorization_code",
-    redirect_uri: callback(kind),
-  });
+  const releaseCalendarLock = async () => {
+    if (kind === "calendar" && calendarUser) {
+      await sql\`
+        UPDATE calendar_connections
+           SET oauth_lock_token=NULL,oauth_lock_expires_at=NULL
+         WHERE user_id=\${calendarUser}
+           AND oauth_lock_token=\${stored.id}
+      \`;
+    }
+  };
+
+  let tokens: any;
+  try {
+    tokens = await tokenRequest({
+      code,
+      code_verifier: stored.verifier,
+      grant_type: "authorization_code",
+      redirect_uri: callback(kind),
+    });
+  } catch (error) {
+    await releaseCalendarLock();
+    throw error;
+  }
+
   if (kind === "login") {
     const { payload } = await jwtVerify(tokens.id_token, jwks, {
       issuer: ["https://accounts.google.com", "accounts.google.com"],
@@ -125,102 +143,114 @@ export async function finish(
     )
       fail(400, "Invalid Google identity");
     const [u] =
-      await sql`INSERT INTO users(google_sub,email,display_name) VALUES(${payload.sub},${String(payload.email)},${String(payload.name ?? payload.email)}) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name RETURNING *`;
+      await sql\`INSERT INTO users(google_sub,email,display_name) VALUES(\${payload.sub},\${String(payload.email)},\${String(payload.name ?? payload.email)}) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name RETURNING *\`;
     return u;
   }
-  const [old] = await sql`
-    SELECT encrypted_tokens,connected,generation,channel_id,resource_id,
-           pending_channel_id,pending_resource_id
-      FROM calendar_connections
-     WHERE user_id=${calendarUser!}
-       AND oauth_lock_token=${stored.id}
-       AND oauth_lock_expires_at>now()
-  `;
-  if (!old) fail(409, "Calendar authorization expired or was replaced");
-  if (old.connected && old.generation !== null) {
-    const generation = Number(old.generation);
-    for (const channel of [
-      { id: old.channel_id, resourceId: old.resource_id },
-      { id: old.pending_channel_id, resourceId: old.pending_resource_id },
-    ]) {
-      if (!channel.id || !channel.resourceId) continue;
-      try {
-        await google(
-          calendarUser!,
-          "channels/stop",
-          { method: "POST", body: { id: channel.id, resourceId: channel.resourceId } },
-          generation,
-        );
-      } catch {
-        // The old watch channel will expire naturally if Google cannot stop it.
+
+  try {
+    const [old] = await sql\`
+      SELECT encrypted_tokens,connected,generation,channel_id,resource_id,
+             pending_channel_id,pending_resource_id
+        FROM calendar_connections
+       WHERE user_id=\${calendarUser!}
+         AND oauth_lock_token=\${stored.id}
+         AND oauth_lock_expires_at>now()
+    \`;
+    if (!old) fail(409, "Calendar authorization expired or was replaced");
+
+    if (old.connected && old.generation !== null) {
+      const generation = Number(old.generation);
+      for (const channel of [
+        { id: old.channel_id, resourceId: old.resource_id },
+        { id: old.pending_channel_id, resourceId: old.pending_resource_id },
+      ]) {
+        if (!channel.id || !channel.resourceId) continue;
+        try {
+          await google(
+            calendarUser!,
+            "channels/stop",
+            {
+              method: "POST",
+              body: { id: channel.id, resourceId: channel.resourceId },
+            },
+            generation,
+          );
+        } catch {
+          // The old watch channel will expire naturally if Google cannot stop it.
+        }
       }
     }
+
+    const [latestOld] = await sql\`
+      SELECT encrypted_tokens
+        FROM calendar_connections
+       WHERE user_id=\${calendarUser!}
+         AND oauth_lock_token=\${stored.id}
+         AND oauth_lock_expires_at>now()
+    \`;
+    const oldCiphertext = latestOld?.encrypted_tokens ?? old.encrypted_tokens;
+    const oldRefresh = oldCiphertext
+      ? decrypt(oldCiphertext).refresh_token
+      : undefined;
+    const refresh = tokens.refresh_token ?? oldRefresh;
+    if (!refresh)
+      fail(400, "No offline grant returned. Reconnect Calendar with consent.");
+    if (
+      !calendarScopes.every((scope) =>
+        String(tokens.scope).split(" ").includes(scope),
+      )
+    )
+      fail(400, "Calendar permissions were not granted");
+
+    const [connection] = await sql\`
+      INSERT INTO calendar_connections(
+        user_id,encrypted_tokens,scopes,connected,generation
+      )
+      VALUES(
+        \${calendarUser!},
+        \${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},
+        \${tokens.scope},true,1
+      )
+      ON CONFLICT(user_id) DO UPDATE
+        SET encrypted_tokens=EXCLUDED.encrypted_tokens,
+            scopes=EXCLUDED.scopes,
+            connected=true,
+            generation=calendar_connections.generation+1,
+            sync_token=NULL,
+            channel_id=NULL,
+            channel_token=NULL,
+            channel_message=NULL,
+            resource_id=NULL,
+            channel_expires_at=NULL,
+            pending_channel_id=NULL,
+            pending_channel_token=NULL,
+            pending_channel_message=NULL,
+            pending_resource_id=NULL,
+            pending_channel_expires_at=NULL,
+            inbound_job_id=NULL,
+            outbound_job_id=NULL,
+            watch_job_id=NULL,
+            next_reconcile_at=NULL,
+            oauth_lock_token=NULL,
+            oauth_lock_expires_at=NULL,
+            error=NULL
+        WHERE calendar_connections.oauth_lock_token=\${stored.id}
+          AND calendar_connections.oauth_lock_expires_at>now()
+      RETURNING generation
+    \`;
+    if (!connection) fail(409, "Calendar authorization expired or was replaced");
+    await enqueue(
+      sql,
+      calendarUser!,
+      "reconcile",
+      \`calendar-connect:\${calendarUser!}:\${connection.generation}\`,
+      Number(connection.generation),
+    );
+    return null;
+  } catch (error) {
+    await releaseCalendarLock();
+    throw error;
   }
-  const [latestOld] = await sql`
-    SELECT encrypted_tokens
-      FROM calendar_connections
-     WHERE user_id=${calendarUser!}
-       AND oauth_lock_token=${stored.id}
-       AND oauth_lock_expires_at>now()
-  `;
-  const oldCiphertext = latestOld?.encrypted_tokens ?? old.encrypted_tokens;
-  const oldRefresh = oldCiphertext
-    ? decrypt(oldCiphertext).refresh_token
-    : undefined;
-  const refresh = tokens.refresh_token ?? oldRefresh;
-  if (!refresh)
-    fail(400, "No offline grant returned. Reconnect Calendar with consent.");
-  if (
-    !calendarScopes.every((scope) =>
-      String(tokens.scope).split(" ").includes(scope),
-    )
-  )
-    fail(400, "Calendar permissions were not granted");
-  const [connection] = await sql`
-    INSERT INTO calendar_connections(
-      user_id,encrypted_tokens,scopes,connected,generation
-    )
-    VALUES(
-      ${calendarUser!},
-      ${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},
-      ${tokens.scope},true,1
-    )
-    ON CONFLICT(user_id) DO UPDATE
-      SET encrypted_tokens=EXCLUDED.encrypted_tokens,
-          scopes=EXCLUDED.scopes,
-          connected=true,
-          generation=calendar_connections.generation+1,
-          sync_token=NULL,
-          channel_id=NULL,
-          channel_token=NULL,
-          channel_message=NULL,
-          resource_id=NULL,
-          channel_expires_at=NULL,
-          pending_channel_id=NULL,
-          pending_channel_token=NULL,
-          pending_channel_message=NULL,
-          pending_resource_id=NULL,
-          pending_channel_expires_at=NULL,
-          inbound_job_id=NULL,
-          outbound_job_id=NULL,
-          watch_job_id=NULL,
-          next_reconcile_at=NULL,
-          oauth_lock_token=NULL,
-          oauth_lock_expires_at=NULL,
-          error=NULL
-      WHERE calendar_connections.oauth_lock_token=${stored.id}
-        AND calendar_connections.oauth_lock_expires_at>now()
-    RETURNING generation
-  `;
-  if (!connection) fail(409, "Calendar authorization expired or was replaced");
-  await enqueue(
-    sql,
-    calendarUser!,
-    "reconcile",
-    `calendar-connect:${calendarUser!}:${connection.generation}`,
-    Number(connection.generation),
-  );
-  return null;
 }
 export async function google(
   user: string,
