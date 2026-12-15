@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "framework": "vite",
+  "buildCommand": "npm run build:supabase",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/[...path].ts": {
+      "maxDuration": 60,
+      "regions": ["fra1"]
+    },
+    "api/worker.ts": {
+      "maxDuration": 60,
+      "regions": ["fra1"]
+    }
+  },
+  "rewrites": [
+    { "source": "/authorize", "destination": "/api/oauth/authorize" },
+    { "source": "/token", "destination": "/api/oauth/token" },
+    { "source": "/revoke", "destination": "/api/oauth/revoke" },
+    { "source": "/register", "destination": "/api/oauth/register" },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/oauth/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/oauth/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/oauth/.well-known/oauth-protected-resource/:path*"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
