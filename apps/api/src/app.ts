@@ -14,7 +14,8 @@ import { coldStart } from "../../../packages/memory-engine/src/index.ts";
 import { schedule } from "../../../packages/calendar-scheduler/src/index.ts";
 import * as service from "./service.ts";
 import * as google from "./google.ts";
-import { appOrigin, hash, random } from "./security.ts";
+import { appOrigin } from "./security.ts";
+import { verifyOwnerAccessToken } from "./supabase-auth.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
@@ -53,23 +54,25 @@ export async function buildApp() {
     const path = req.url.split("?")[0];
     if (
       path === "/health" ||
-      path.startsWith("/api/v1/auth/google/") ||
-      path === "/api/v1/webhooks/google-calendar"
+      path === "/api/v1/webhooks/google-calendar" ||
+      path === "/api/v1/calendar/callback"
     )
       return;
-    const session = req.cookies.bs_session;
-    if (!session) return reply.code(401).send({ error: "Sign in to continue" });
-    const [row] =
-      await sql`SELECT user_id,csrf FROM sessions WHERE id=${hash(session)} AND expires_at>now()`;
-    if (!row) return reply.code(401).send({ error: "Session expired" });
-    req.userId = row.user_id;
-    req.csrf = row.csrf;
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      (req.headers["x-csrf-token"] !== row.csrf ||
-        req.headers.origin !== appOrigin())
-    )
-      return reply.code(403).send({ error: "CSRF validation failed" });
+    try {
+      const owner = await verifyOwnerAccessToken(req.headers.authorization);
+      req.userId = owner.userId;
+      req.csrf = "";
+    } catch (error) {
+      const status =
+        typeof error === "object" && error && "statusCode" in error
+          ? Number((error as { statusCode: number }).statusCode)
+          : 401;
+      if (status >= 500)
+        return reply.code(status).send({ error: "Authentication is not configured" });
+      return reply
+        .code(status === 403 ? 403 : 401)
+        .send({ error: status === 403 ? "This account is not authorized" : "Sign in to continue" });
+    }
   });
   app.addHook("preValidation", async (req) => {
     const p = req.params as any;
@@ -80,49 +83,17 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
-  app.get("/api/v1/auth/google/start", async (_req, reply) => {
-    const auth = await google.authorize("login");
-    reply.setCookie("bs_oauth", auth.state, {
-      path: "/api/v1",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 600,
-    });
-    return reply.redirect(auth.url);
-  });
-  app.get("/api/v1/auth/google/callback", async (req, reply) => {
-    const q = z
-      .object({ code: z.string(), state: z.string() })
-      .parse(req.query);
-    const user = await google.finish(
-      "login",
-      q.code,
-      q.state,
-      req.cookies.bs_oauth,
-    );
-    const session = random(),
-      csrf = random();
-    await sql`INSERT INTO sessions(id,user_id,csrf,expires_at) VALUES(${hash(session)},${user!.id},${csrf},now()+interval '30 days')`;
-    reply.clearCookie("bs_oauth", { path: "/api/v1" });
-    reply.setCookie("bs_session", session, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 30 * 86400,
-    });
-    return reply.redirect(appOrigin());
-  });
-  app.post("/api/v1/auth/logout", async (req, reply) => {
-    await sql`DELETE FROM sessions WHERE id=${hash(req.cookies.bs_session!)}`;
-    reply.clearCookie("bs_session", { path: "/" });
-    return { ok: true };
-  });
+  app.get("/api/v1/auth/google/start", async (_req, reply) =>
+    reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" }),
+  );
+  app.get("/api/v1/auth/google/callback", async (_req, reply) =>
+    reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" }),
+  );
+  app.post("/api/v1/auth/logout", async () => ({ ok: true }));
   app.get("/api/v1/me", async (req) => {
     const [user] =
       await sql`SELECT id,email,display_name,timezone FROM users WHERE id=${req.userId}`;
-    return { user, csrf: req.csrf };
+    return { user, csrf: "" };
   });
   app.get("/api/v1/preferences", (req) => service.preferences(req.userId));
   app.patch("/api/v1/preferences/language", async (req) => {
