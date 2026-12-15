@@ -316,13 +316,18 @@ export async function ensureCalendar(
   `;
   return updated ? { ...c, calendar_id: created.id } : null;
 }
-export async function outbound(user: string) {
-  const c = await ensureCalendar(user);
+export async function outbound(
+  user: string,
+  expectedGeneration?: number,
+) {
+  const c = await ensureCalendar(user, expectedGeneration);
   if (!c) return;
+  const generation = Number(c.generation);
   const path = `calendars/${encodeURIComponent(c.calendar_id)}/events`;
   const sessions =
     await sql`SELECT s.*,t.title,t.importance,t.status AS topic_status FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE t.user_id=${user} AND (s.status='pending' OR EXISTS(SELECT 1 FROM calendar_events e WHERE e.schedule_id=s.id AND e.sync_status<>'deleted')) ORDER BY s.created_at`;
   for (const s of sessions) {
+    if (!(await activeGeneration(user, generation))) return;
     let [mapping] =
       await sql`SELECT * FROM calendar_events WHERE schedule_id=${s.id}`;
     if (
@@ -332,13 +337,19 @@ export async function outbound(user: string) {
     ) {
       if (mapping && mapping.sync_status !== "deleted") {
         try {
-          await google(user, `${path}/${mapping.google_event_id}`, {
-            method: "DELETE",
-          });
+          await google(user, `${path}/${mapping.google_event_id}`, { method: "DELETE" }, generation);
         } catch (e: any) {
           if (![404, 410].includes(e.status)) throw e;
         }
-        await sql`UPDATE calendar_events SET sync_status='deleted' WHERE schedule_id=${s.id}`;
+        await sql`
+          UPDATE calendar_events
+             SET sync_status='deleted'
+           WHERE schedule_id=${s.id}
+             AND EXISTS(
+               SELECT 1 FROM calendar_connections
+                WHERE user_id=${user} AND connected AND generation=${generation}
+             )
+        `;
       }
       continue;
     }
@@ -370,7 +381,7 @@ export async function outbound(user: string) {
     };
     let remote: any;
     try {
-      remote = await google(user, `${path}/${eventId}`);
+      remote = await google(user, `${path}/${eventId}`, {}, generation);
     } catch (e: any) {
       if (![404, 410].includes(e.status)) throw e;
     }
@@ -382,28 +393,52 @@ export async function outbound(user: string) {
       new Date(remote.start.dateTime).getTime() !==
         new Date(s.scheduled_at).getTime()
     ) {
-      await enqueue(sql, user, "inbound");
+      await enqueue(
+        sql,
+        user,
+        "inbound",
+        `outbound-conflict:${eventId}:${generation}`,
+        generation,
+      );
       continue;
     }
     let result: any;
     if (remote)
-      result = await google(user, `${path}/${eventId}`, {
-        method: "PATCH",
-        headers: { "if-match": remote.etag },
-        body,
-      });
+      result = await google(
+        user,
+        `${path}/${eventId}`,
+        {
+          method: "PATCH",
+          headers: { "if-match": remote.etag },
+          body,
+        },
+        generation,
+      );
     else {
       try {
-        result = await google(user, path, {
-          method: "POST",
-          body: { id: eventId, ...body },
-        });
+        result = await google(
+          user,
+          path,
+          {
+            method: "POST",
+            body: { id: eventId, ...body },
+          },
+          generation,
+        );
       } catch (e: any) {
         if (e.status !== 409) throw e;
-        result = await google(user, `${path}/${eventId}`);
+        result = await google(user, `${path}/${eventId}`, {}, generation);
       }
     }
-    await sql`UPDATE calendar_events SET etag=${result.etag},sync_status='synced' WHERE schedule_id=${s.id}`;
+    await sql`
+      UPDATE calendar_events
+         SET etag=${result.etag},sync_status='synced'
+       WHERE schedule_id=${s.id}
+         AND EXISTS(
+           SELECT 1 FROM calendar_connections
+            WHERE user_id=${user} AND connected AND generation=${generation}
+         )
+    `;
   }
 }
 export async function inbound(user: string) {
