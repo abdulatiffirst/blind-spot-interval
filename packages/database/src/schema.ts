@@ -630,6 +630,7 @@ export const pushSettings = pgTable("push_settings", {
   enabled: boolean().default(true).notNull(),
   preferences: jsonb().default({}).notNull(),
   badgeCount: integer("badge_count").default(0).notNull(),
+  lastTestAt: timestamp("last_test_at", { withTimezone: true, mode: "string" }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 }, (table) => [foreignKey({ columns: [table.userId], foreignColumns: [users.id], name: "push_settings_user_id_fkey" }).onDelete("cascade")]);
 
@@ -639,6 +640,8 @@ export const pushDevices = pgTable("push_devices", {
   endpoint: text().notNull(),
   p256dh: text().notNull(),
   authSecret: text("auth_secret").notNull(),
+  binding: uuid().defaultRandom().notNull(),
+  badge: boolean().default(false).notNull(),
   deviceLabel: text("device_label"),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "string" }),
