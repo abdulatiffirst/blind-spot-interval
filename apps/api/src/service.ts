@@ -400,6 +400,7 @@ export async function complete(
   rating: number,
   correction = false,
   guard?: MutationGuard,
+  external?: Busy[],
 ) {
   return sql.begin(async (tx) => {
     await lock(tx, user);
@@ -436,7 +437,7 @@ export async function complete(
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
       if (existing.original_rating === rating && pending[0]) {
         const duplicate = { duplicate: true, review: existing, next: pending[0] };
-        await guard?.(tx, duplicate);
+        await guard?.(tx, duplicate, "after");
         return duplicate;
       }
       if (pending.some((v) => v.mode === "manual"))
@@ -466,6 +467,7 @@ export async function complete(
     await tx`UPDATE memory_states SET card=${tx.json(result.card)},stability=${result.card.stability},difficulty=${result.card.difficulty},last_review_at=${now},review_count=review_count+${correction ? 0 : 1} WHERE topic_id=${s.topic_id}`;
     const next = await makeSchedule(tx, user, topic, result.ideal, {
       recovery: rating <= 2,
+      external,
     });
     await enqueue(tx, user);
     const [review] = await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
