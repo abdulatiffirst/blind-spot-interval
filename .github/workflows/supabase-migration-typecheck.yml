@@ -57,8 +57,9 @@ jobs:
       - name: Trace vulnerable dependency paths before remediation
         run: npm ls cross-spawn websocket-driver tar --all
         continue-on-error: true
-      - name: Apply non-breaking dependency security fixes
+      - name: Attempt non-breaking dependency security fixes
         run: npm audit fix
+        continue-on-error: true
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Audit all dependencies
