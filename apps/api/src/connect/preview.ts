@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { coldStart } from "../../../../packages/memory-engine/src/index.ts";
 import { schedule } from "../../../../packages/calendar-scheduler/src/index.ts";
-import { previewInput } from "../../../../packages/shared/src/index.ts";
 import * as service from "../service.ts";
 import * as google from "../google.ts";
+
+export const previewInput = z.strictObject({
+  knowledge: z.number().int().min(1).max(5).optional(),
+  importance: z.number().int().min(1).max(5).optional(),
+  duration: z.number().int().min(5).max(180).default(15),
+});
 
 export async function preview(uid: string, input: z.infer<typeof previewInput>) {
   const now = new Date();
@@ -11,19 +16,13 @@ export async function preview(uid: string, input: z.infer<typeof previewInput>) 
   const ideal = coldStart(now, input.knowledge ?? null, preferences.timezone);
   let external;
   try {
-    external = await google.primaryBusy(
-      uid,
-      input.scheduledAt,
-      input.duration,
-    );
+    external = await google.primaryBusy(uid, undefined, input.duration);
   } catch {
     service.fail(409, "Google Calendar availability could not be verified. Try again later.");
   }
   const [busy, completedToday] = await Promise.all([
     service.availability(uid),
-    input.scheduledAt
-      ? Promise.resolve(0)
-      : service.completedReviewsToday(uid, preferences, now),
+    service.completedReviewsToday(uid, preferences, now),
   ]);
   const choice = schedule({
     ideal,
@@ -31,15 +30,14 @@ export async function preview(uid: string, input: z.infer<typeof previewInput>) 
     duration: input.duration,
     preferences,
     busy: [...busy, ...external],
-    manual: input.scheduledAt ? new Date(input.scheduledAt) : undefined,
     importance: input.importance ?? 3,
     completedToday,
   });
   return {
-    timezone: preferences.timezone,
-    scheduledAt: choice.start,
+    ideal: ideal.toISOString(),
+    retention: preferences.retention[(input.importance ?? 3) - 1],
+    start: choice.start,
     mode: choice.mode,
-    warning: choice.reason,
-    warnings: choice.reason ? [choice.reason] : [],
+    reason: choice.reason,
   };
 }
