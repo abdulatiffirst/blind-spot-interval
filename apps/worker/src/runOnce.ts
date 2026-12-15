@@ -94,7 +94,7 @@ export async function runOnce(batchSize = 3) {
     if (!job) break;
     try {
       await processJob(job);
-      await sql`update sync_jobs set status='done',error=null,locked_at=null where id=${job.id}`;
+      await sql`update sync_jobs set status='done',error=null,locked_at=null where id=${job.id} and status='running' and generation=${Number(job.generation)}`;
       processed++;
     } catch (error) {
       const retry = new Date(
@@ -109,6 +109,8 @@ export async function runOnce(batchSize = 3) {
           status=${job.attempts >= 10 ? "failed" : "pending"},
           retry_at=${retry},error=${message},locked_at=null
         where id=${job.id}
+          and status='running'
+          and generation=${Number(job.generation)}
       `;
       await sql`update calendar_connections set error=${message} where user_id=${job.user_id} and connected and generation=${Number(job.generation)}`;
       console.error("Calendar job failed", {
