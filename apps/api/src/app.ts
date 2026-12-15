@@ -277,21 +277,28 @@ export async function buildApp() {
   });
   app.get("/api/v1/reviews/today", (req) => reviews(req.userId, true));
   app.get("/api/v1/reviews/upcoming", (req) => reviews(req.userId, false));
-  app.post("/api/v1/reviews/:scheduleId/complete", (req) =>
-    service.complete(
+  app.post("/api/v1/reviews/:scheduleId/complete", async (req) => {
+    const busy = await google.primaryBusy(req.userId);
+    return service.complete(
       req.userId,
       (req.params as any).scheduleId,
       z.object({ rating }).parse(req.body).rating,
-    ),
-  );
-  app.post("/api/v1/reviews/:scheduleId/correct", (req) =>
-    service.complete(
+      false,
+      undefined,
+      busy,
+    );
+  });
+  app.post("/api/v1/reviews/:scheduleId/correct", async (req) => {
+    const busy = await google.primaryBusy(req.userId);
+    return service.complete(
       req.userId,
       (req.params as any).scheduleId,
       z.object({ rating }).parse(req.body).rating,
       true,
-    ),
-  );
+      undefined,
+      busy,
+    );
+  });
   app.patch("/api/v1/reviews/:scheduleId/schedule", async (req) => {
     const q = z
       .object({
