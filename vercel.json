@@ -22,6 +22,18 @@
       "destination": "/api/index?__bsi_path=/api/:path*"
     },
     {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-protected-resource/:path*"
+    },
+    {
       "source": "/authorize",
       "destination": "/api/index?__bsi_path=/authorize"
     },
