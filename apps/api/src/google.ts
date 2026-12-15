@@ -294,7 +294,7 @@ export function isNewerChannelMessage(
   previous: string | null | undefined,
   next: string,
 ) {
-  if (!/^\\d+$/.test(next) || (previous && !/^\\d+$/.test(previous)))
+  if (!/^\d+$/.test(next) || (previous && !/^\d+$/.test(previous)))
     return false;
   return previous === null || previous === undefined
     ? BigInt(next) > 0n
