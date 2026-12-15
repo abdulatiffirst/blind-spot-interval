@@ -83,8 +83,12 @@ export async function finish(
   const rows =
     await sql`DELETE FROM oauth_states WHERE id=${hash(state)} AND kind=${kind} AND expires_at>now() RETURNING *`;
   const stored = rows[0];
-  if (!stored || (kind === "calendar" && stored.user_id !== user))
+  if (
+    !stored ||
+    (kind === "calendar" && (!stored.user_id || (user && stored.user_id !== user)))
+  )
     fail(400, "Expired or invalid OAuth state");
+  const calendarUser = user ?? stored.user_id;
   const tokens = await tokenRequest({
     code,
     code_verifier: stored.verifier,
@@ -107,7 +111,7 @@ export async function finish(
     return u;
   }
   const [old] =
-    await sql`SELECT encrypted_tokens FROM calendar_connections WHERE user_id=${user!}`;
+    await sql`SELECT encrypted_tokens FROM calendar_connections WHERE user_id=${calendarUser!}`;
   const refresh =
     tokens.refresh_token ??
     (old ? decrypt(old.encrypted_tokens).refresh_token : undefined);
@@ -119,8 +123,8 @@ export async function finish(
     )
   )
     fail(400, "Calendar permissions were not granted");
-  await sql`INSERT INTO calendar_connections(user_id,encrypted_tokens,scopes) VALUES(${user!},${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},${tokens.scope}) ON CONFLICT(user_id) DO UPDATE SET encrypted_tokens=excluded.encrypted_tokens,scopes=excluded.scopes,connected=true,error=null`;
-  await enqueue(sql, user!);
+  await sql`INSERT INTO calendar_connections(user_id,encrypted_tokens,scopes) VALUES(${calendarUser!},${encrypt({ ...tokens, refresh_token: refresh, expires_at: Date.now() + tokens.expires_in * 1000 })},${tokens.scope}) ON CONFLICT(user_id) DO UPDATE SET encrypted_tokens=excluded.encrypted_tokens,scopes=excluded.scopes,connected=true,error=null`;
+  await enqueue(sql, calendarUser!);
   return null;
 }
 export async function google(
