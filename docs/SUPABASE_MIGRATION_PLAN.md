@@ -1,160 +1,148 @@
-# Supabase migration plan
+# Blind Spot Interval — single-owner Supabase migration
 
-## Goal
+## Product and ownership model
 
-Move Blind Spot Interval to a zero-cost-first Supabase architecture while preserving product behavior. The new Supabase installation will start with an empty database: **no Firebase users, topics, tags, review history, schedules, preferences, or Calendar data will be migrated or imported.** This does not authorize production cutover or deletion of Firebase resources.
+Blind Spot Interval is a **single-user, single-owner application**. The only authorized human user is its owner. The application is not a SaaS product and must not implement public registration, multiple customer accounts, organizations, teams, invitations, roles, or tenant-management features.
+
+Single-user does not mean single-device or single-client:
+- The owner signs in with Google through Supabase Auth.
+- The same account is used across the owner's desktop, laptop, phone, and other authorized devices.
+- ChatGPT, Claude, Gemini, and other explicitly authorized MCP clients connect independently through MCP OAuth. Their grants, scopes, approval settings, and revocation remain separate.
+- Google Calendar is connected for the same owner account.
+- PostgreSQL is the canonical synchronized source of truth; Realtime may notify devices to refresh.
+
+The owner account must be allowlisted. Public sign-up must be disabled or rejected server-side. The exact owner email is configuration, not hard-coded into source control. Do not create a second human account for testing; use synthetic fixtures and isolated test data.
+
+## Non-negotiable constraints
+
+1. Supabase is a **fresh installation**. Do not migrate or import Firebase users, topics, tags, review history, schedules, preferences, or Calendar data.
+2. Preserve all existing product features and behavior; simplify only features that exist solely to support multiple human users.
+3. Keep Firebase production untouched. No production cutover, Firebase deletion, or traffic switch without explicit approval.
+4. Keep the project on the Supabase Free plan. No paid resources, upgrades, billing changes, or non-zero recurring services without a fresh explicit approval. A previous $0 quote is not approval for future spending.
+5. Never expose service-role credentials, Google Calendar refresh tokens, MCP bearer tokens, OAuth secrets, or encryption keys to the browser or repository.
+6. Keep domain logic independent of hosting/runtime. Do not assume Edge Functions can host a long-lived MCP Streamable HTTP server or durable worker without a compatibility test.
+7. Work only on branch `supabase-migration`; do not merge to `main` or deploy production unless asked.
+
+## Features that must remain
+
+- Google sign-in and secure session handling for the single owner.
+- Topic creation, editing, archiving, materials, tags, notes, importance and initial-knowledge ratings.
+- FSRS-7 memory state, adaptive scheduling, review sessions, review history, rating corrections and recovery after missed/deleted schedules.
+- Preferences, timezone handling, session duration and review-time settings.
+- PWA installation, responsive desktop/mobile UX, offline behavior and safe synchronization after reconnect.
+- Multi-device synchronization, conflict handling, idempotent writes and revision/version protection.
+- Google Calendar OAuth as a separate consent, encrypted refresh-token storage, outbound event updates, inbound incremental sync, deletes, retry/backoff, watch renewal and reconciliation.
+- MCP Streamable HTTP server and OAuth lifecycle: discovery, PKCE, registered clients, independent grants, scopes, read/write tools, approval modes (Always ask / Always allow where supported), action confirmations, idempotency, audit receipts and revocation.
+- ChatGPT, Claude and Gemini interoperability, verified by actual client tests.
+- Account export, secure owner account deletion and cleanup of related secrets/tokens/jobs.
+- Existing push-notification behavior only to the extent it is implemented and currently part of the product; do not invent new features.
+
+AI remains outside the BSI product UI. AI clients interact through MCP only.
 
 ## Target architecture
 
-- Frontend: existing React/Vite PWA, deployed as static assets (initially Cloudflare Pages Free or another verified no-cost static host).
-- Identity: evaluate Supabase Auth with Google OAuth as the preferred consolidated option. Keep Firebase Authentication as a temporary compatibility option until identity migration is tested.
-- Database: Supabase PostgreSQL, with Drizzle/Postgres domain persistence where appropriate.
-- API: port the existing Fastify route/domain behavior into Supabase Edge Functions only where runtime compatibility is verified. Keep shared domain and scheduling packages independent of the hosting runtime.
-- MCP: preserve the existing Streamable HTTP protocol, tool names/schemas, per-client scopes, consent/approval modes, OAuth discovery and revocation. Validate long-lived streaming and OAuth compatibility before choosing Edge Functions as the final MCP host; do not weaken authentication or expose service-role credentials.
-- Calendar: preserve separate Google Calendar consent, encrypted refresh grants, idempotent event writes, inbound incremental sync, durable outbox/jobs, retry/backoff, watch renewal and reconciliation. Use PostgreSQL transactions and scheduled invocation; verify the free-plan runtime limits.
-- Realtime: use Supabase Realtime only as a notification/refresh mechanism; PostgreSQL remains the source of truth.
-- Backups: implement user-controlled export and an independent scheduled database export because the Free plan does not provide automatic backups.
+- **Frontend:** existing React/Vite PWA on a verified no-cost static host.
+- **Identity:** Supabase Auth with Google OAuth. One configured owner email; no public registration. Enforce the allowlist server-side (for example, an Auth before-user-created hook or trusted auth gateway), not only in frontend UI.
+- **Database:** Supabase PostgreSQL. Use the Supabase Auth UUID as the sole owner identity and as `public.users.id`. A one-row profile/preferences model is acceptable; all user-owned records reference that owner. Keep RLS and server-side authorization as defense in depth.
+- **Persistence:** typed Drizzle/PostgreSQL repositories and transactional domain operations. Avoid Firebase ID compatibility fields and multi-tenant abstractions.
+- **Realtime:** subscribe only the owner's authenticated devices; events are hints, PostgreSQL remains source of truth.
+- **MCP:** preserve the current OAuth and Streamable HTTP contract. MCP client registrations/grants are distinct because multiple AI clients must connect, even though there is one human owner. Prove streaming/runtime compatibility before selecting the host.
+- **Google Calendar:** one owner connection, separate Google consent, encrypted refresh tokens, durable jobs/leases/retries, idempotent sync and reconciliation.
+- **Jobs:** use a durable PostgreSQL queue and a runtime that can reliably claim leases, retry and reconcile. Do not rely on short-lived edge execution for work that needs a persistent worker.
+- **Secrets:** managed environment secrets / vault. No secrets in Vite variables, Git, logs or client-visible tables.
+- **Backups:** user-controlled export and tested restore procedure compatible with the Free plan's limitations.
+
+## Single-owner data and security model
+
+- `auth.users.id` is the canonical owner UUID.
+- `public.users.id` references `auth.users.id` with cascade delete.
+- No `firebase_uid`, `google_sub`, identity bridge, customer table, organization table or tenant ID.
+- Owner data is scoped to the one authenticated UUID. Keep RLS policies on browser-accessible tables; do not expose server-only tables (Calendar credentials, MCP token hashes, OAuth ephemeral state, worker leases, rate limits) through direct client access.
+- Trusted server operations verify the authenticated owner and use narrowly scoped service credentials.
+- MCP client IDs and grants remain per AI client; they are not separate human users.
+- A second human account must be rejected even if Google OAuth succeeds.
 
 ## Repository findings
 
-- Current production app uses Firebase Authentication, Firestore, Cloud Functions v2 (Node 24), and Firebase Hosting.
-- Current Firestore rules permit owner reads of safe user documents and deny browser writes; server API is the mutation boundary.
-- Domain behavior includes FSRS-7, transactional exactly-once review completion, audited latest-rating correction, availability scheduling, topic materials/tags and user preferences.
-- Calendar uses a separate OAuth grant, AES-256-GCM encrypted refresh tokens, durable jobs, retry/backoff, incremental sync, push-watch renewal and reconciliation.
-- Legacy PostgreSQL implementation remains in apps/api, apps/worker and packages/database. It contains Fastify, postgres.js, Drizzle schema and migrations. It predates the Firebase model and uses Google OIDC sessions / UUID user IDs, so its schema is not assumed to be a drop-in match for Firebase Auth UIDs.
-- Current MCP server is implemented under functions/src/connect and uses the MCP SDK plus custom OAuth/consent/approval logic. Porting it requires a runtime compatibility spike, not a simple database connection change.
-- No Supabase project named Blind Spot Interval was found in the connected account at audit time.
+- Production currently uses Firebase Authentication, Firestore, Cloud Functions v2 (Node 24), and Firebase Hosting.
+- Domain behavior includes FSRS-7, transactional review completion, rating correction, availability scheduling, topic materials/tags and preferences.
+- Calendar includes separate OAuth, AES-256-GCM encrypted refresh tokens, durable jobs, retries, incremental sync, watch renewal and reconciliation.
+- Existing MCP code is under `functions/src/connect`, using the MCP SDK and custom OAuth/consent/approval behavior.
+- Legacy PostgreSQL code exists in `apps/api`, `apps/worker` and `packages/database`; it is reference material, not assumed to be a drop-in replacement.
+- Supabase project: `blind-spot-interval`, ID `mqupnlmgvsftulwdzvnn`, Frankfurt (`eu-central-1`), active. Database is empty; no Firebase data was imported.
 
-## Migration principles
+## Implementation stages
 
-1. No production writes or destructive changes until a tested staging project and explicit cutover approval exist.
-2. Export and verify all existing data before migration.
-3. Preserve review IDs, timestamps, FSRS card snapshots, parameters, algorithm version and corrections.
-4. Preserve owner isolation with PostgreSQL Row Level Security and server-side authorization. Never expose the service-role key in the browser.
-5. Preserve all MCP tool names, schemas, scopes, approval behavior and OAuth security.
-6. Keep Calendar refresh tokens encrypted; secrets belong in managed secrets, never source control or client bundles.
-7. Do not replace the production backend until parity tests pass.
-8. Do not configure a paid plan or create a resource with a non-zero quoted cost without explicit user approval.
-9. Keep Firebase available for rollback until the new system has passed live acceptance.
-10. Verify quota behavior and export recovery on the actual Free plan.
+### Stage 0 — audit
+- Inventory all current user-visible features, domain rules, MCP tools, Calendar jobs, PWA/offline behavior and security boundaries.
+- Distinguish product features from multi-tenant infrastructure that can be removed.
 
-## Staged implementation
+### Stage 1 — single-owner schema and auth
+- Keep the database empty and establish Supabase Auth UUID as owner identity.
+- Enforce one allowlisted Google account and reject all other sign-ups server-side.
+- Complete schema/Drizzle consistency and RLS review.
+- Verify first login, profile bootstrap and session refresh on multiple devices.
 
-### Stage 0 — Audit (completed)
-- Inventory current Firebase routes, Firestore collections, security rules, triggers, scheduled jobs and MCP tools.
-- Inventory legacy PostgreSQL migrations, schema and domain/API code.
-- Compare current Firestore model with legacy SQL model.
-- Identify runtime blockers for MCP and Calendar on Edge Functions.
-- Record test and rollback requirements.
+### Stage 2 — domain persistence and PWA
+- Port repositories and transactional operations.
+- Preserve FSRS-7 behavior, review idempotency, corrections, schedules and history.
+- Implement offline queueing, conflict handling and multi-device refresh.
+- Run parity tests with synthetic fixtures.
 
-### Stage 1 — Supabase project and schema design
-- Create a dedicated Supabase project only after the user selects the organization and the creation quote is confirmed to be $0.
-- Use a region selected for acceptable latency and data residency.
-- Design a new canonical PostgreSQL schema keyed to the chosen auth identity.
-- Add RLS policies and indexes; test cross-user isolation.
-- Do not import production data yet.
+### Stage 3 — MCP
+- Prove Streamable HTTP and OAuth on the intended host.
+- Port all tools, scopes, approvals, client registrations, revocation, idempotency and audit receipts.
+- Test read and write from ChatGPT, Claude and Gemini separately.
 
-### Stage 2 — Auth and persistence adapter
-- Implement Google OAuth with Supabase Auth, or a temporary verified Firebase-token bridge if needed.
-- Add typed repositories and API adapter.
-- Port domain operations while retaining transaction boundaries and idempotency.
-- Add schema migrations and local integration tests.
+### Stage 4 — Google Calendar
+- Port OAuth, encrypted token lifecycle, event reconciliation and durable worker jobs.
+- Test inbound/outbound changes, deleted events, retries, watch renewal, stale leases and reconnects.
 
-### Stage 3 — MCP compatibility spike and migration
-- Prove Streamable HTTP request/response and streaming behavior on the intended host.
-- Preserve OAuth metadata, PKCE, token lifecycle, scopes, per-client approvals and revocation.
-- Port every existing tool and test both read and write paths with ChatGPT, Claude and Gemini.
+### Stage 5 — hardening and acceptance
+- Test PWA/offline and multiple devices.
+- Test owner allowlist, RLS, server-only table access, secret handling and account deletion.
+- Test export/restore and Free-plan quotas/inactivity behavior.
+- Confirm MCP and Calendar behavior without paid services.
 
-### Stage 4 — Calendar and jobs
-- Port OAuth callback and encrypted token lifecycle.
-- Implement durable outbox, leases, retries, backoff and idempotency in PostgreSQL.
-- Implement scheduled reconciliation and watch renewal.
-- Test inbound changes, outbound updates, deletes, reconnects and stale workers.
-
-### Stage 5 — Data migration and parity
-- Build a read-only Firebase export and deterministic import.
-- Validate counts, ownership, IDs, review history, FSRS state and Calendar connection state.
-- Run dual-read or staging parity checks; avoid unsafe dual-writes.
-- Test restore from an independent export.
-
-### Stage 6 — Cutover
-- Only after explicit approval: freeze writes briefly, export final delta, import, validate, switch frontend/API, and monitor.
-- Keep Firebase deployment and export available for rollback.
-- Remove Blaze dependencies and paid resources only after successful acceptance.
+### Stage 6 — production cutover
+- Requires separate explicit approval.
+- Firebase remains untouched until acceptance and approval.
+- No production traffic switch or deployment is authorized by this plan.
 
 ## Acceptance checklist
 
-- [ ] Google sign-in through Supabase Auth (no Firebase identity mapping)
-- [ ] Strict owner isolation and RLS tests
-- [ ] Topic/tag/material CRUD
-- [ ] FSRS-7 review scheduling parity
-- [ ] Exactly-once review completion and latest-rating correction
-- [ ] Review history and statistics
-- [ ] Multi-device synchronization
-- [ ] Offline PWA behavior
-- [ ] MCP tools: full read/write parity
-- [ ] MCP OAuth discovery, PKCE, scopes, approval and revocation
-- [ ] ChatGPT, Claude and Gemini live connection tests
-- [ ] Google Calendar OAuth and full sync lifecycle
-- [ ] Durable retries, reconciliation and watch renewal
-- [ ] Backup export and restore test
-- [ ] Free-tier quota and inactivity behavior
-- [ ] Production rollback test (Firebase remains untouched during migration)
+- [ ] Exactly one human Google account can sign in; other accounts are rejected server-side.
+- [ ] Same owner session works across multiple devices.
+- [ ] Topic/material/tag CRUD.
+- [ ] FSRS-7 scheduling, reviews, corrections, history and recovery.
+- [ ] Preferences, timezone and session settings.
+- [ ] PWA installability, offline operation and reconnect synchronization.
+- [ ] Conflict resolution and idempotent writes.
+- [ ] Google Calendar OAuth and complete bidirectional sync lifecycle.
+- [ ] Durable jobs, leases, retries, reconciliation and watch renewal.
+- [ ] MCP Streamable HTTP and OAuth discovery/PKCE.
+- [ ] Independent ChatGPT, Claude and Gemini client grants.
+- [ ] MCP read/write scopes, approval modes, confirmations and revocation.
+- [ ] Export, deletion and secure cleanup.
+- [ ] No service-role keys or OAuth secrets in client code.
+- [ ] $0/month operation validated; no unapproved paid dependencies.
+- [ ] Firebase production unchanged until explicit cutover approval.
 
-## Project decision\n\nThe user selected the existing Supabase organization and approved project creation at a quoted $0/month. The dedicated project exists and is active.\n\n## Execution status — 16 December 2026
+## Execution status — 16 December 2026
 
-- Supabase project created: `blind-spot-interval` (`mqupnlmgvsftulwdzvnn`), Frankfurt (`eu-central-1`), initial project quote $0/month.
-- Existing Supabase project `true-alarm` was paused at the user's direction to free an active Free-project slot. Its data was not deleted.
-- Initial PostgreSQL schema applied as migration `20261215204208_initial_bsi_schema`.
-- RLS helper hardening applied as `20261215204337_tighten_rls_helper`.
-- Schema currently contains the core domain tables: users, user_preferences, topics, topic_materials, tags, topic_tags, memory_states, review_schedules, review_logs, review_corrections, calendar_connections, calendar_events, sync_jobs, sessions and oauth_states.
-- Every application table has RLS enabled. Browser-facing policies currently permit owner-scoped reads only; no browser write policies have been added. Sensitive Calendar credentials, worker jobs, OAuth state and server sessions have no authenticated-client policies.
-- Supabase security/performance/health checks currently report no issues at warning severity or above.
-- The new database is empty. No Firebase users, topics, reviews, Calendar tokens or other production data have been copied.
-- Firebase production remains unchanged. No hosting, authentication, MCP endpoint or production traffic has been switched.
+- Supabase project created and active at the $0/month initial quote.
+- Database was confirmed empty before clean identity changes; no Firebase data was imported.
+- Migration `clean_supabase_auth_identity` applied: `public.users.id` references `auth.users.id`; legacy Firebase/Google identity bridge columns were removed; `current_app_user_id()` resolves to `auth.uid()`.
+- User self-read policy was updated for the canonical UUID.
+- Drizzle topic identifiers were corrected to match the deployed TEXT topic/tag IDs. A syntax defect in earlier Drizzle edits was found during review and corrected in commit `35a2d5e`; a complete typecheck is still required.
+- A branch-only GitHub Actions typecheck workflow was added; no successful workflow result has yet been confirmed.
+- Firebase production has not been modified; no production cutover has occurred.
 
-## Next work
+## Immediate next actions
 
-1. Commit the exact applied SQL migrations into this repository and verify schema drift.
-2. Audit current Firebase collection shapes against every SQL column, including user revision/deletion state and Calendar job generation/lease metadata; add missing fields before data import.
-3. Build a deterministic Firebase UID to Supabase Auth user/profile mapping and test Google sign-in without changing production auth.
-4. Port and test all domain transactions, FSRS-7 behavior and MCP tools.
-5. Prove the MCP Streamable HTTP/OAuth deployment runtime before selecting the hosting target.
-6. Only then prepare a reversible test-data import and parity suite. Production import and cutover still require separate explicit approval.
-
-
-## Compatibility audit result — 16 December 2026
-
-The source audit is documented in [`docs/FIREBASE_SUPABASE_COMPATIBILITY_AUDIT.md`](./FIREBASE_SUPABASE_COMPATIBILITY_AUDIT.md).
-
-The initial schema is a scaffold, not yet feature-complete. Important current Firebase state not yet represented includes user revision/deletion state, topic sort/pending-review projections, memory latest-review metadata, schedule recovery flags, Calendar generation/watch/job metadata, durable worker leases, MCP grants/ephemeral OAuth/client registrations/action confirmations/rate limits, account-deletion workflows, and Web Push settings/devices/queues.
-
-The legacy PostgreSQL API uses its own Google OIDC and cookie-session flow. Current production instead verifies Firebase ID tokens and requires Google sign-in. Therefore the legacy auth implementation is reference material only; it is not a drop-in replacement.
-
-**Gate:** schema reconciliation must be completed before implementing the authentication adapter or importing any production data. Firebase remains the production source of truth.
-
-
-## Updated implementation direction — fresh Supabase install
-
-- User explicitly confirmed that the Supabase database may remain clean; no existing Firebase application data needs to be carried over.
-- Firebase-specific UID compatibility, identity bridging, data export/import, and historical record conversion are out of scope.
-- Supabase Auth UUID becomes the only canonical application user identity.
-- New database records are created naturally as users begin using the Supabase version.
-- Feature parity remains mandatory: topics/materials/tags, FSRS-7, schedules, review logs/corrections, preferences, multi-device sync, PWA/offline behavior, Google Calendar, MCP OAuth/tools/approvals, and account lifecycle.
-- Firebase production remains unchanged and is not connected to the new app during implementation.
-- The prior Firebase compatibility migration is now considered transitional scaffolding; simplify it safely on the empty Supabase project rather than carrying legacy identity fields into the final schema.
-
-
-## Implementation progress — clean-install foundation
-
-- Updated this plan to remove all Firebase data import/export and identity-mapping work.
-- Applied `clean_supabase_auth_identity` to the empty Supabase project. `public.users.id` is now the same UUID as `auth.users.id`, enforced by a foreign key with cascade delete. Firebase UID and Google-subject bridge columns are removed.
-- Updated `current_app_user_id()` to resolve directly to `auth.uid()`; the users self-read policy now checks `id = auth.uid()`.
-- Completed Drizzle declarations for the operational tables (MCP OAuth/client/grants/actions, account deletion, locks, rate limits, push settings/devices/queue) and aligned topic/tag relation IDs with the deployed text columns.
-- Added a branch-only GitHub Actions typecheck workflow. A workflow run has not yet been observed, so TypeScript compilation is **not yet verified**.
-- Verified live database state: project is active; application users/topics/review logs/MCP grants/Calendar connections are all zero rows; legacy identity columns are absent; the Auth foreign key and users self-read policy exist.
-- Supabase issue checks returned no warning-level issues. Security advisor reports informational `RLS enabled, no policy` findings on server-only operational tables; this is intentional for tables that must not be exposed directly to authenticated clients. Server-side access must use a trusted backend and narrowly scoped credentials.
-
-### Current gate
-
-Before implementing the auth adapter, verify the Drizzle schema with a real TypeScript typecheck and review how the current frontend and API consume identity. Then implement Supabase Google sign-in and profile bootstrap in the migration branch only. No production auth or traffic changes.
+1. Complete Drizzle schema consistency against actual PostgreSQL columns and run the repository's real typecheck/build.
+2. Inspect current frontend auth/session code and implement the one-owner Supabase Google sign-in flow.
+3. Add a server-enforced owner allowlist; do not rely on hiding a sign-up button.
+4. Port topic/review persistence and validate FSRS-7 with synthetic test data.
+5. Prove MCP hosting compatibility before moving the MCP server.
+6. Port Calendar and durable worker behavior.
