@@ -23,6 +23,7 @@ import {
 } from "../../../packages/shared/src/index.ts";
 import type { TransactionSql } from "postgres";
 type Tx = TransactionSql;
+export type MutationGuard = (tx: Tx, result: any) => Promise<void>;
 type TopicRecord = {
   id: string;
   user_id: string;
@@ -246,6 +247,7 @@ export async function createTopic(
   input: TopicInput,
   idempotencyKey?: string,
   getExternal?: (manual?: string, duration?: number) => Promise<Busy[]>,
+  guard?: MutationGuard,
 ) {
   if (idempotencyKey && getExternal) {
     const [existing] =
@@ -261,6 +263,10 @@ export async function createTopic(
         await tx`SELECT id FROM topics WHERE user_id=${user} AND idempotency_key=${idempotencyKey}`;
       if (existing) {
         id = existing.id;
+        if (guard) {
+          const current = await details(user, id, tx);
+          await guard(tx, { topic: current, first: current.schedule });
+        }
         return;
       }
     }
@@ -272,7 +278,7 @@ export async function createTopic(
     await materials(tx, id, input.materials);
     await tags(tx, user, id, input.tags);
     await tx`INSERT INTO memory_states(topic_id,algorithm_version,parameters) VALUES(${id},${algorithmVersion},${tx.json(parameters)})`;
-    await makeSchedule(
+    const first = await makeSchedule(
       tx,
       user,
       topic,
@@ -284,6 +290,7 @@ export async function createTopic(
       },
     );
     await enqueue(tx, user);
+    await guard?.(tx, { topic, first });
   });
   return details(user, id);
 }
@@ -349,7 +356,12 @@ export async function archive(user: string, id: string, restore = false) {
     await enqueue(tx, user);
   });
 }
-export async function reschedule(user: string, id: string, at?: Date) {
+export async function reschedule(
+  user: string,
+  id: string,
+  at?: Date,
+  options: { external?: Busy[]; expectedStart?: string | null; guard?: MutationGuard } = {},
+) {
   await sql.begin(async (tx) => {
     await lock(tx, user);
     const [s] =
@@ -362,13 +374,18 @@ export async function reschedule(user: string, id: string, at?: Date) {
       now,
       duration: s.duration,
       preferences: p,
-      busy: await availability(user, tx, id),
+      busy: [...(await availability(user, tx, id)), ...(options.external ?? [])],
       manual: at,
       importance: s.importance,
       completedToday: at ? 0 : await completedReviewsToday(user, p, now, tx),
     });
+    verifyPreview(options.expectedStart, result.start);
     await tx`UPDATE review_schedules SET scheduled_at=${result.start},mode=${result.mode},adjustment_reason=${result.reason} WHERE id=${id}`;
     await enqueue(tx, user);
+    if (options.guard) {
+      const [updated] = await tx`SELECT * FROM review_schedules WHERE id=${id}`;
+      await options.guard(tx, updated);
+    }
   });
 }
 export async function complete(
@@ -376,6 +393,7 @@ export async function complete(
   scheduleId: string,
   rating: number,
   correction = false,
+  guard?: MutationGuard,
 ) {
   return sql.begin(async (tx) => {
     await lock(tx, user);
@@ -387,7 +405,9 @@ export async function complete(
     if (existing && !correction) {
       const [pending] =
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
-      return { duplicate: true, review: existing, next: pending ?? null };
+      const duplicate = { duplicate: true, review: existing, next: pending ?? null };
+      await guard?.(tx, duplicate);
+      return duplicate;
     }
     if (!existing && s.status !== "pending")
       fail(409, "Review is no longer pending");
@@ -407,8 +427,11 @@ export async function complete(
         fail(409, "Only the latest review can be corrected");
       const pending =
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
-      if (existing.original_rating === rating && pending[0])
-        return { duplicate: true, review: existing, next: pending[0] };
+      if (existing.original_rating === rating && pending[0]) {
+        const duplicate = { duplicate: true, review: existing, next: pending[0] };
+        await guard?.(tx, duplicate);
+        return duplicate;
+      }
       if (pending.some((v) => v.mode === "manual"))
         fail(
           409,
@@ -438,6 +461,9 @@ export async function complete(
       recovery: rating <= 2,
     });
     await enqueue(tx, user);
-    return { duplicate: false, next };
+    const [review] = await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
+    const completed = { duplicate: false, review, next };
+    await guard?.(tx, completed);
+    return completed;
   });
 }
