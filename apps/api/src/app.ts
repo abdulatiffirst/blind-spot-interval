@@ -20,6 +20,7 @@ import { verifyOwnerAccessToken } from "./supabase-auth.ts";
 import { connectApp } from "./connect/app.ts";
 import { runOnce } from "../../worker/src/runOnce.ts";
 import { requestDeletion } from "./account-deletion.ts";
+import { registerPushRoutes, syncPushTimezone } from "./push.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
@@ -213,7 +214,7 @@ export async function buildApp() {
   });
   app.patch("/api/v1/preferences", async (req) => {
     const input = preferencesInput.parse(req.body);
-    return sql.begin(async (tx) => {
+    const updated = await sql.begin(async (tx) => {
       await service.lock(tx, req.userId);
       const previous = await service.preferences(req.userId, tx);
       const p = {
@@ -232,6 +233,8 @@ export async function buildApp() {
       await service.enqueue(tx, req.userId);
       return p;
     });
+    await syncPushTimezone(req.userId);
+    return updated;
   });
   app.get("/api/v1/topics", async (req) => {
     const q = z
@@ -452,5 +455,6 @@ export async function buildApp() {
     await requestDeletion(req.userId, req.authTime ?? 0);
     return { ok: true, status: "pending" };
   });
+  registerPushRoutes(app);
   return app;
 }
