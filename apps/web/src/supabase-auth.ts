@@ -272,7 +272,7 @@ export function signInErrorMessage(error: unknown) {
   if (message.includes("owner") || message.includes("authorized")) return "authIncomplete";
   return "authIncomplete";
 }
-export async function reauthenticateGoogle(_user: AuthIdentity) {
+export async function reauthenticateGoogle(_user: AuthIdentity): Promise<boolean> {
   const token = await authToken();
   const authenticatedAt = token ? tokenAuthenticationTime(token) : 0;
   const now = Date.now() / 1000;
@@ -281,6 +281,13 @@ export async function reauthenticateGoogle(_user: AuthIdentity) {
     authenticatedAt <= now + 5 &&
     now - authenticatedAt <= 300
   )
-    return;
-  await login();
+    return true;
+  sessionStorage.setItem("bsi-delete-account-pending", "1");
+  try {
+    await login();
+    return false;
+  } catch (error) {
+    sessionStorage.removeItem("bsi-delete-account-pending");
+    throw error;
+  }
 }
