@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { api } from "./api";
 import { usesSupabase } from "./auth-mode";
@@ -16,6 +16,13 @@ export function DeleteAccount({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey>();
 
+  useEffect(() => {
+    if (usesSupabase && sessionStorage.getItem("bsi-delete-account-pending") === "1") {
+      sessionStorage.removeItem("bsi-delete-account-pending");
+      setOpen(true);
+    }
+  }, []);
+
   async function confirm() {
     setBusy(true);
     setError(undefined);
@@ -23,7 +30,8 @@ export function DeleteAccount({
       try {
         if (usesSupabase) {
           const auth = await import("./supabase-auth");
-          await auth.reauthenticateGoogle(user);
+          const reauthenticated = await auth.reauthenticateGoogle(user);
+          if (!reauthenticated) return;
         } else {
           const auth = await import("./firebase");
           await auth.reauthenticateGoogle(user);
