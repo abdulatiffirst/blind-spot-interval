@@ -50,6 +50,6 @@ export async function connectCalendar() {
     location.assign("/api/v1/calendar/connect");
     return;
   }
-  const result = await api("/calendar/connect");
+  const result = await api("/calendar/connect-url");
   location.assign(result.url);
 }
