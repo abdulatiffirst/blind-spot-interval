@@ -81,7 +81,9 @@ export async function runOnce(batchSize = 3) {
         Date.now() + Math.min(3_600_000, 1000 * 2 ** Math.min(job.attempts, 12)),
       );
       const message =
-        error instanceof Error ? error.message.slice(0, 200) : "Calendar sync failed";
+        error instanceof Error
+          ? `${error.name.slice(0, 80)}: Calendar sync failed`
+          : "Calendar sync failed";
       await sql`
         update sync_jobs set
           status=${job.attempts >= 10 ? "failed" : "pending"},
