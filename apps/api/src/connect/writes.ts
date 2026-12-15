@@ -538,7 +538,8 @@ async function applyAction(
       );
     } else if (name === "complete_review") {
       const input = completeInput.parse(row.action_payload);
-      await service.complete(uid, input.reviewId, input.rating, false, guard);
+      const external = await externalBusy(uid, undefined, row.preview.duration);
+      await service.complete(uid, input.reviewId, input.rating, false, guard, external);
     } else {
       const input = rescheduleInput.parse(row.action_payload);
       const external = await externalBusy(uid, input.scheduledAt, row.preview.duration);
