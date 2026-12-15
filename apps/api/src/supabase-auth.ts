@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { sql } from "../../../packages/database/src/index.ts";
 
 let cached:
   | { issuer: string; jwks: ReturnType<typeof createRemoteJWKSet> }
@@ -50,5 +51,21 @@ export async function verifyOwnerAccessToken(header: string | undefined) {
     throw Object.assign(new Error("This account is not authorized"), {
       statusCode: 403,
     });
-  return { userId: payload.sub, email };
+  const [profile] = await sql`
+    select id from public.users
+    where id=${payload.sub}::uuid and deleting=false
+    limit 1
+  `;
+  if (!profile)
+    throw Object.assign(new Error("This account is not active"), {
+      statusCode: 403,
+    });
+  return {
+    userId: payload.sub,
+    email,
+    authTime:
+      typeof payload.auth_time === "number" && Number.isFinite(payload.auth_time)
+        ? payload.auth_time
+        : 0,
+  };
 }
