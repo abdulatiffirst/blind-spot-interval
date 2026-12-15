@@ -187,3 +187,15 @@ Deployment is a final release gate, not an intermediate migration step:
 - Deploy a preview first, run end-to-end smoke tests against the preview, then promote/deploy production.
 - Keep the existing Firebase production site and data intact until the Vercel production deployment has been verified. Do not delete Firebase resources or perform an irreversible cutover without a separate explicit instruction.
 - Target hosting: Vercel. Target database/auth: the existing Supabase project `blind-spot-interval`.
+
+
+## Database security and MCP groundwork update
+
+- The browser does not use Supabase's public Data API for application data; it talks to the authenticated Fastify API. The public schema's inherited `PUBLIC` usage grant and explicit `anon`/`authenticated` schema/table/sequence/function grants have been revoked. Verified: `anon` and `authenticated` have no public-schema usage and no table grants; the trusted `postgres` and `service_role` database roles retain the required schema usage.
+- The 28 application tables have RLS enabled. Owner-readable policies remain for the limited authenticated read paths, but the browser Data API is not part of the application data plane. Server-only operational tables intentionally have no client policies.
+- Supabase security advisors still report 17 informational `rls_enabled_no_policy` findings for server-only operational tables. These are not public access paths after the schema privilege revocation; keep the advisor findings visible and re-check after each schema change.
+- Added the missing MCP grant metadata needed for independent AI-client grants: opaque grant handles, client name/host, connection timestamp, grant expiry, account-level expiry notices and authorization reset state.
+- Added indexes for operational foreign keys and a partial unique index enforcing at most one active grant per owner/client.
+- Added the first PostgreSQL-backed MCP OAuth provider implementation in `apps/api/src/connect/oauth.ts`. It uses the new `mcp_clients`, `mcp_grants`, `mcp_ephemeral`, `mcp_accounts`, `mcp_configuration` and `rate_limits` tables. This is an implementation foundation only; it is not yet wired into the HTTP server or verified end-to-end.
+- Supabase's current migration history was reconciled with repository migration filenames. Migration file prefixes now match the applied version IDs, including the two recorded idempotent single-owner guard entries. Do not use the legacy `packages/database/migrate.ts` runner for Supabase migrations; it targets the separate legacy PostgreSQL test database.
+- The remaining MCP work is to port SQL-backed read/write tools and approval actions, wire OAuth/MCP routes into the API, test ChatGPT/Claude/Gemini-compatible clients independently, and prove stateless Streamable HTTP behavior on the final Vercel runtime.
