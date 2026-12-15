@@ -9,6 +9,23 @@ export default async function handler(
   response: ServerResponse,
 ) {
   try {
+    const url = new URL(request.url ?? "/", "http://vercel.local");
+    const originalPaths = url.searchParams.getAll("__bsi_path");
+    if (originalPaths.length > 1) {
+      response.statusCode = 400;
+      response.end(JSON.stringify({ error: "Invalid route" }));
+      return;
+    }
+    if (originalPaths.length === 1) {
+      const originalPath = originalPaths[0];
+      if (!originalPath.startsWith("/") || originalPath.startsWith("//")) {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ error: "Invalid route" }));
+        return;
+      }
+      url.searchParams.delete("__bsi_path");
+      request.url = originalPath + (url.search ? url.search : "");
+    }
     const app = await (appPromise ??= buildApp());
     await app.ready();
     app.server.emit("request", request, response);
