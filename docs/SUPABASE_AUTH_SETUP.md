@@ -1,0 +1,55 @@
+# Supabase Google Auth — single owner setup
+
+Blind Spot Interval is configured for one human owner. The application does not support public registration or multiple human accounts.
+
+## Required owner identity
+
+Before the first login, configure the exact Google account email that owns this instance in both places below:
+
+1. Set `OWNER_EMAIL` in the private environment of the Fastify API.
+2. Update the single row in `private.owner_config` in Supabase:
+
+```sql
+update private.owner_config
+set owner_email = lower('YOUR_GOOGLE_EMAIL@example.com'),
+    updated_at = now()
+where singleton = true;
+```
+
+Replace the example with the exact Google account email. Do not put the email in source control. The Auth database trigger rejects every sign-up until this value is configured and rejects all other email addresses after configuration. The API independently checks the verified Supabase JWT's email against `OWNER_EMAIL`.
+
+The database value and API environment value must match. Do not create an additional human account for testing; use synthetic fixtures.
+
+## Supabase Auth provider
+
+In Supabase Dashboard → Authentication → Sign In / Providers → Google:
+
+- Enable Google.
+- Configure the Google OAuth Client ID and Client Secret.
+- In Google Cloud Console, add the Supabase-provided callback URL as an authorized redirect URI.
+- In Supabase Auth URL Configuration, add the exact app origin to the allowed redirect URLs (for local development and the eventual production origin).
+- Keep the app's OAuth flow on PKCE.
+
+The frontend needs these public build-time variables:
+
+- `VITE_BACKEND=supabase`
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+The Fastify API needs these private runtime variables:
+
+- `SUPABASE_URL` — same project URL.
+- `OWNER_EMAIL` — exact single-owner email.
+- `DATABASE_URL` — Supabase PostgreSQL connection string, preferably the session pooler for a long-running Node API.
+
+The anon key is public and may be included in the browser bundle. Never expose a database password, service-role key, Calendar encryption key, Google OAuth client secret, or MCP signing secret in `VITE_*` variables.
+
+## API security
+
+The Fastify API verifies Supabase JWT signatures against the project's JWKS endpoint, checks the issuer and `authenticated` audience, and checks the token email against `OWNER_EMAIL`. The application user ID is the JWT subject and is the same UUID as `auth.users.id`.
+
+The database's `auth.users` trigger creates the matching `public.users` profile automatically. Calendar OAuth remains a separate Google consent flow; its callback is bound to the owner UUID stored in the one-time OAuth state and HttpOnly state cookie.
+
+## Current limitation
+
+The owner email and provider credentials are intentionally not configured in code. They must be supplied/configured by the owner before Google login can succeed. No account has been created and no production Firebase authentication has been changed.
