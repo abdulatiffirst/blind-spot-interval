@@ -1,4 +1,4 @@
-import { usesSupabase } from "./auth-mode";
+import { usesFirebase, usesSupabase } from "./auth-mode";
 import { authToken, logout } from "./supabase-auth";
 import type { User } from "firebase/auth";
 let csrf = "";
@@ -46,7 +46,7 @@ export async function api(
 }
 
 export async function connectCalendar() {
-  if (!usesSupabase) {
+  if (usesSupabase || !usesFirebase) {
     location.assign("/api/v1/calendar/connect");
     return;
   }
