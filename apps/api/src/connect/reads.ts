@@ -241,12 +241,13 @@ export async function due(p: Principal, input: z.infer<typeof dueInput>) {
 }
 
 function dateBounds(timezone: string, start?: string, end?: string) {
-  if (!start && !end) return { from: undefined, to: undefined };
   const from = start ? DateTime.fromISO(start, { zone: timezone }).startOf("day") : undefined;
-  const to = end ? DateTime.fromISO(end, { zone: timezone }).startOf("day").plus({ days: 1 }) : undefined;
-  if ((from && !from.isValid) || (to && !to.isValid) || (from && to && to <= from))
+  const to = end
+    ? DateTime.fromISO(end, { zone: timezone }).startOf("day").plus({ days: 1 })
+    : DateTime.now().setZone(timezone).startOf("day").plus({ days: 1 });
+  if ((from && !from.isValid) || !to.isValid || (from && to <= from))
     fail(400, "Invalid date range");
-  if (from && to && to.diff(from, "days").days > 366)
+  if (from && to.diff(from, "days").days > 366)
     fail(400, "Date range cannot exceed 366 days");
   return { from, to };
 }
@@ -427,8 +428,12 @@ async function analysis(p: Principal, input: Omit<AnalysisInput, "groupBy"> & { 
       scheduleComplete: scheduleSample.complete,
       scanLimitPerCollection: analysisLimit,
       sampledReviews: reviews.length,
-      oldestSampledCompletion: reviews.at(-1)?.completed_at ?? null,
-      latestSampledCompletion: reviews[0]?.completed_at ?? null,
+      oldestSampledCompletion: reviews.at(-1)?.completed_at
+        ? new Date(reviews.at(-1)!.completed_at).toISOString()
+        : null,
+      latestSampledCompletion: reviews[0]?.completed_at
+        ? new Date(reviews[0].completed_at).toISOString()
+        : null,
     },
   };
 }
