@@ -12,6 +12,7 @@ export default defineConfig({
       "tests/form-options.test.ts",
       "tests/supabase-auth.test.ts",
       "tests/supabase-push.test.ts",
+      "tests/google-calendar-watch.test.ts",
     ],
     fileParallelism: false,
     testTimeout: 30000,
