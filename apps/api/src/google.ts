@@ -464,7 +464,7 @@ export async function inbound(
       data = await google(user, `${path}?${query}`, {}, generation);
     } catch (e: any) {
       if (e.status === 410 && token) {
-        await sql`UPDATE calendar_connections SET sync_token=null WHERE user=${user} AND connected AND generation=${generation}`;
+        await sql`UPDATE calendar_connections SET sync_token=null WHERE user_id=${user} AND connected AND generation=${generation}`;
         return inbound(user, generation);
       }
       throw e;
