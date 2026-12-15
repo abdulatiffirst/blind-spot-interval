@@ -94,6 +94,38 @@ async function pkceChallenge(verifier: string) {
 function randomVerifier() {
   return base64Url(crypto.getRandomValues(new Uint8Array(48)));
 }
+function tokenAuthenticationTime(token: string) {
+  try {
+    const segment = token.split(".")[1];
+    if (!segment) return 0;
+    const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(
+      atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")),
+    );
+    if (
+      typeof payload.auth_time === "number" &&
+      Number.isFinite(payload.auth_time)
+    )
+      return payload.auth_time;
+    const timestamps = Array.isArray(payload.amr)
+      ? payload.amr
+          .filter(
+            (entry: unknown) =>
+              !!entry &&
+              typeof entry === "object" &&
+              (entry as { method?: unknown }).method !== "token_refresh",
+          )
+          .map((entry: { timestamp?: unknown }) => entry.timestamp)
+          .filter(
+            (value: unknown): value is number =>
+              typeof value === "number" && Number.isFinite(value),
+          )
+      : [];
+    return timestamps.length ? Math.max(...timestamps) : 0;
+  } catch {
+    return 0;
+  }
+}
 function toSession(value: any): StoredSession {
   if (!value.access_token || !value.refresh_token || !value.user?.id)
     throw new Error("Supabase did not return a valid session.");
@@ -241,5 +273,14 @@ export function signInErrorMessage(error: unknown) {
   return "authIncomplete";
 }
 export async function reauthenticateGoogle(_user: AuthIdentity) {
+  const token = await authToken();
+  const authenticatedAt = token ? tokenAuthenticationTime(token) : 0;
+  const now = Date.now() / 1000;
+  if (
+    authenticatedAt > 0 &&
+    authenticatedAt <= now + 5 &&
+    now - authenticatedAt <= 300
+  )
+    return;
   await login();
 }
