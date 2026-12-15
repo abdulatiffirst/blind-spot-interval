@@ -525,6 +525,7 @@ async function applyAction(
     if (name === "create_topic") {
       const input = createInput.parse(row.action_payload);
       const { idempotencyKey, notes, materials, expectedStart, ...topic } = input;
+      void idempotencyKey;
       await service.createTopic(
         uid,
         {
