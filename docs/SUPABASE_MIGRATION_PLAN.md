@@ -143,3 +143,18 @@ The legacy PostgreSQL API uses its own Google OIDC and cookie-session flow. Curr
 - Feature parity remains mandatory: topics/materials/tags, FSRS-7, schedules, review logs/corrections, preferences, multi-device sync, PWA/offline behavior, Google Calendar, MCP OAuth/tools/approvals, and account lifecycle.
 - Firebase production remains unchanged and is not connected to the new app during implementation.
 - The prior Firebase compatibility migration is now considered transitional scaffolding; simplify it safely on the empty Supabase project rather than carrying legacy identity fields into the final schema.
+
+
+## Implementation progress — clean-install foundation
+
+- Updated this plan to remove all Firebase data import/export and identity-mapping work.
+- Applied `clean_supabase_auth_identity` to the empty Supabase project. `public.users.id` is now the same UUID as `auth.users.id`, enforced by a foreign key with cascade delete. Firebase UID and Google-subject bridge columns are removed.
+- Updated `current_app_user_id()` to resolve directly to `auth.uid()`; the users self-read policy now checks `id = auth.uid()`.
+- Completed Drizzle declarations for the operational tables (MCP OAuth/client/grants/actions, account deletion, locks, rate limits, push settings/devices/queue) and aligned topic/tag relation IDs with the deployed text columns.
+- Added a branch-only GitHub Actions typecheck workflow. A workflow run has not yet been observed, so TypeScript compilation is **not yet verified**.
+- Verified live database state: project is active; application users/topics/review logs/MCP grants/Calendar connections are all zero rows; legacy identity columns are absent; the Auth foreign key and users self-read policy exist.
+- Supabase issue checks returned no warning-level issues. Security advisor reports informational `RLS enabled, no policy` findings on server-only operational tables; this is intentional for tables that must not be exposed directly to authenticated clients. Server-side access must use a trusted backend and narrowly scoped credentials.
+
+### Current gate
+
+Before implementing the auth adapter, verify the Drizzle schema with a real TypeScript typecheck and review how the current frontend and API consume identity. Then implement Supabase Google sign-in and profile bootstrap in the migration branch only. No production auth or traffic changes.
