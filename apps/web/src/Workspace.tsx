@@ -10,7 +10,7 @@ import {
 import { LanguageSwitch } from "./i18n/LanguageSwitch";
 import { Skeleton } from "./Skeleton";
 import { ConnectLoading } from "./connect-ui";
-import { connectFlow, usesFirebase } from "./auth-mode";
+import { connectFlow, usesFirebase, usesSupabase } from "./auth-mode";
 import type { User } from "firebase/auth";
 import { connectCalendar } from "./api";
 import { InstallApp, OfflineNotice, standalone, useOnline } from "./pwa";
@@ -273,8 +273,8 @@ function App({ auth, theme }: WorkspaceProps) {
   }, []);
 
   useEffect(() => {
-    if (usesFirebase && identity === undefined) return;
-    if (usesFirebase && identity === null) clearTopicDraft();
+    if ((usesFirebase || usesSupabase) && identity === undefined) return;
+    if ((usesFirebase || usesSupabase) && identity === null) clearTopicDraft();
     if (identity) discardForeignDraft(identity.uid);
     iconBadge(0);
     setProfile(null);
@@ -301,7 +301,7 @@ function App({ auth, theme }: WorkspaceProps) {
     setConfirmArchive(null);
     setCorrect(null);
     setCsrf("");
-    if (usesFirebase && !identity) {
+    if ((usesFirebase || usesSupabase) && !identity) {
       setLoading(false);
       return;
     }
@@ -666,7 +666,7 @@ function App({ auth, theme }: WorkspaceProps) {
   }
   function signOut() {
     return action(async () => {
-      if (usesFirebase && user && localStorage.getItem("blind-spot-push-owner"))
+      if ((usesFirebase || usesSupabase) && user && localStorage.getItem("blind-spot-push-owner"))
         await (await import("./push-client")).clearDevicePush(user.id);
       await api("/auth/logout", "POST");
       clearTopicDraft();
@@ -727,7 +727,7 @@ function App({ auth, theme }: WorkspaceProps) {
       if (!signal?.aborted) setSavingLanguage(false);
     }
   }
-  if (usesFirebase && connectFlow)
+  if ((usesFirebase || usesSupabase) && connectFlow)
     return (
       <Suspense
         fallback={
