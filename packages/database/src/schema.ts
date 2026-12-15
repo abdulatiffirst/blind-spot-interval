@@ -205,7 +205,7 @@ export const tags = pgTable(
 export const memoryStates = pgTable(
   "memory_states",
   {
-    topicId: text("topic_id").primaryKey().notNull()
+    topicId: text("topic_id").primaryKey().notNull(),
     card: jsonb(),
     stability: doublePrecision(),
     difficulty: doublePrecision(),
@@ -232,7 +232,7 @@ export const reviewSchedules = pgTable(
   "review_schedules",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    topicId: text("topic_id").notNull()
+    topicId: text("topic_id").notNull(),
     idealDueAt: timestamp("ideal_due_at", {
       withTimezone: true,
       mode: "string",
@@ -277,7 +277,7 @@ export const reviewLogs = pgTable(
   "review_logs",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    topicId: uuid("topic_id").notNull(),
+    topicId: text("topic_id").notNull(),
     scheduleId: uuid("schedule_id").notNull(),
     originalRating: smallint("original_rating").notNull(),
     mappedRating: smallint("mapped_rating").notNull(),
@@ -456,8 +456,8 @@ export const syncJobs = pgTable(
 export const topicTags = pgTable(
   "topic_tags",
   {
-    topicId: uuid("topic_id").notNull(),
-    tagId: text("tag_id").notNull()
+    topicId: text("topic_id").notNull(),
+    tagId: text("tag_id").notNull(),
   },
   (table) => [
     foreignKey({
