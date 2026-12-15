@@ -295,18 +295,6 @@ async function grantsFor(uid: string, tx: any = sql) {
   `;
   return rows as any[];
 }
-function grantFromRow(row: any): Grant {
-  return {
-    id: row.grant_handle,
-    clientId: row.client_id,
-    name: row.client_name ?? row.client_host ?? "Application",
-    host: row.client_host ?? "",
-    scopes: row.scopes as Scope[],
-    connectedAt: new Date(row.connected_at).toISOString(),
-    expires: new Date(row.grant_expires_at).getTime(),
-    approvalMode: approval(row.approval_mode),
-  };
-}
 async function matchingGrant(
   uid: string,
   p: Pick<Principal, "clientId" | "grantId">,
