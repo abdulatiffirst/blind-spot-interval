@@ -560,33 +560,304 @@ export async function inbound(
   } while (page);
   await sql`UPDATE calendar_connections SET sync_token=${nextToken ?? token},last_sync_at=now(),error=null WHERE user_id=${user} AND connected AND generation=${generation}`;
 }
-export async function renewWatch(user: string) {
+export async function renewWatch(
+  user: string,
+  expectedGeneration?: number,
+) {
   if (!process.env.WEBHOOK_ORIGIN) return;
-  const c = await ensureCalendar(user);
+  const c = await ensureCalendar(user, expectedGeneration);
+  if (!c) return;
+  const generation = Number(c.generation);
   if (
-    !c ||
-    (c.channel_expires_at &&
-      new Date(c.channel_expires_at).getTime() > Date.now() + 86400000)
+    c.channel_expires_at &&
+    new Date(c.channel_expires_at).getTime() > Date.now() + 86400000
   )
     return;
-  const id = crypto.randomUUID(),
-    token = random();
-  await sql`UPDATE calendar_connections SET channel_id=${id},channel_token=${hash(token)} WHERE user_id=${user}`;
-  const result = await google(
-    user,
-    `calendars/${encodeURIComponent(c.calendar_id)}/events/watch`,
-    {
-      method: "POST",
-      body: {
-        id,
-        type: "web_hook",
-        address: `${process.env.WEBHOOK_ORIGIN}/api/v1/webhooks/google-calendar`,
-        token,
-        expiration: String(Date.now() + 6 * 86400000),
+
+  const id = crypto.randomUUID();
+  const token = random();
+  const tokenHash = hash(token);
+  const pendingExpiration = new Date(Date.now() + 6 * 86400000);
+  const [reserved] = await sql`
+    UPDATE calendar_connections
+       SET pending_channel_id=${id},
+           pending_channel_token=${tokenHash},
+           pending_resource_id=NULL,
+           pending_channel_message=NULL,
+           pending_channel_expires_at=${pendingExpiration}
+     WHERE user_id=${user}
+       AND connected
+       AND generation=${generation}
+    RETURNING user_id
+  `;
+  if (!reserved) return;
+
+  let result: any;
+  try {
+    result = await google(
+      user,
+      `calendars/${encodeURIComponent(c.calendar_id)}/events/watch`,
+      {
+        method: "POST",
+        body: {
+          id,
+          type: "web_hook",
+          address: `${process.env.WEBHOOK_ORIGIN}/api/v1/webhooks/google-calendar`,
+          token,
+          expiration: String(pendingExpiration.getTime()),
+        },
       },
-    },
-  );
-  await sql`UPDATE calendar_connections SET resource_id=${result.resourceId},channel_expires_at=${new Date(Number(result.expiration))} WHERE user_id=${user}`;
+      generation,
+    );
+  } catch (error) {
+    await sql`
+      UPDATE calendar_connections
+         SET pending_channel_id=NULL,
+             pending_channel_token=NULL,
+             pending_resource_id=NULL,
+             pending_channel_message=NULL,
+             pending_channel_expires_at=NULL
+       WHERE user_id=${user}
+         AND generation=${generation}
+         AND pending_channel_id=${id}
+    `;
+    throw error;
+  }
+
+  if (!result?.resourceId || !Number.isFinite(Number(result.expiration))) {
+    await sql`
+      UPDATE calendar_connections
+         SET pending_channel_id=NULL,
+             pending_channel_token=NULL,
+             pending_resource_id=NULL,
+             pending_channel_message=NULL,
+             pending_channel_expires_at=NULL
+       WHERE user_id=${user}
+         AND generation=${generation}
+         AND pending_channel_id=${id}
+    `;
+    fail(502, "Google Calendar returned an invalid watch channel");
+  }
+
+  const previous = await sql.begin(async (tx) => {
+    const [latest] = await tx`
+      SELECT *
+        FROM calendar_connections
+       WHERE user_id=${user}
+       FOR UPDATE
+    `;
+    if (
+      !latest ||
+      !latest.connected ||
+      Number(latest.generation) !== generation ||
+      latest.pending_channel_id !== id ||
+      latest.pending_channel_token !== tokenHash ||
+      (latest.pending_resource_id &&
+        latest.pending_resource_id !== result.resourceId)
+    )
+      return null;
+
+    const old = {
+      id: latest.channel_id as string | null,
+      resourceId: latest.resource_id as string | null,
+    };
+    await tx`
+      UPDATE calendar_connections
+         SET channel_id=${id},
+             channel_token=${tokenHash},
+             channel_message=pending_channel_message,
+             resource_id=${result.resourceId},
+             channel_expires_at=${new Date(Number(result.expiration))},
+             pending_channel_id=NULL,
+             pending_channel_token=NULL,
+             pending_resource_id=NULL,
+             pending_channel_message=NULL,
+             pending_channel_expires_at=NULL
+       WHERE user_id=${user}
+         AND connected
+         AND generation=${generation}
+         AND pending_channel_id=${id}
+    `;
+    return old;
+  });
+
+  if (!previous) {
+    try {
+      await google(user, "channels/stop", {
+        method: "POST",
+        body: { id, resourceId: result.resourceId },
+      });
+    } catch {
+      // An unpromoted channel will expire at Google if it cannot be stopped.
+    }
+    return;
+  }
+
+  if (previous.id && previous.resourceId && previous.id !== id) {
+    try {
+      await google(user, "channels/stop", {
+        method: "POST",
+        body: { id: previous.id, resourceId: previous.resourceId },
+      }, generation);
+    } catch {
+      // Keep the new channel active; the old channel will expire naturally.
+    }
+  }
+}
+
+export async function webhook(headers: Record<string, unknown>) {
+  const id = String(headers["x-goog-channel-id"] ?? "");
+  const token = String(headers["x-goog-channel-token"] ?? "");
+  const resource = String(headers["x-goog-resource-id"] ?? "");
+  const message = String(headers["x-goog-message-number"] ?? "");
+  if (!id || !token || !resource || !/^\\d+$/.test(message))
+    fail(403, "Invalid Google Calendar webhook");
+
+  const tokenHash = hash(token);
+  await sql.begin(async (tx) => {
+    const [connection] = await tx`
+      SELECT *
+        FROM calendar_connections
+       WHERE connected
+         AND (channel_id=${id} OR pending_channel_id=${id})
+       FOR UPDATE
+    `;
+    if (!connection) fail(403, "Unknown Google Calendar channel");
+
+    const pending = connection.pending_channel_id === id;
+    if (pending) {
+      if (connection.pending_channel_token !== tokenHash)
+        fail(403, "Invalid Google Calendar channel token");
+      if (
+        connection.pending_resource_id &&
+        connection.pending_resource_id !== resource
+      )
+        fail(403, "Google Calendar resource mismatch");
+      const previous = connection.pending_channel_message
+        ? BigInt(connection.pending_channel_message)
+        : 0n;
+      if (BigInt(message) <= previous) return;
+      await tx`
+        UPDATE calendar_connections
+           SET pending_resource_id=${resource},
+               pending_channel_message=${message}
+         WHERE user_id=${connection.user_id}
+           AND connected
+           AND generation=${connection.generation}
+           AND pending_channel_id=${id}
+      `;
+    } else {
+      if (
+        connection.channel_token !== tokenHash ||
+        connection.resource_id !== resource
+      )
+        fail(403, "Invalid Google Calendar channel");
+      const previous = connection.channel_message
+        ? BigInt(connection.channel_message)
+        : 0n;
+      if (BigInt(message) <= previous) return;
+      await tx`
+        UPDATE calendar_connections
+           SET channel_message=${message}
+         WHERE user_id=${connection.user_id}
+           AND connected
+           AND generation=${connection.generation}
+           AND channel_id=${id}
+      `;
+    }
+    await enqueue(
+      tx,
+      connection.user_id,
+      "inbound",
+      `calendar-webhook:${id}:${message}`,
+      Number(connection.generation),
+    );
+  });
+}
+
+export async function disconnect(user: string) {
+  const [connection] = await sql`
+    SELECT *
+      FROM calendar_connections
+     WHERE user_id=${user}
+  `;
+  if (!connection || !connection.connected) return;
+  const generation = Number(connection.generation);
+
+  if (connection.channel_id && connection.resource_id) {
+    try {
+      await google(user, "channels/stop", {
+        method: "POST",
+        body: {
+          id: connection.channel_id,
+          resourceId: connection.resource_id,
+        },
+      }, generation);
+    } catch {
+      // Local disconnection must still complete if Google's stop endpoint fails.
+    }
+  }
+
+  try {
+    const tokens = connection.encrypted_tokens
+      ? decrypt(connection.encrypted_tokens)
+      : null;
+    if (tokens?.refresh_token) {
+      await fetch("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: tokens.refresh_token }),
+      });
+    }
+  } catch {
+    // Credential cleanup below is authoritative; revocation is best effort.
+  }
+
+  await sql.begin(async (tx) => {
+    const [current] = await tx`
+      SELECT generation
+        FROM calendar_connections
+       WHERE user_id=${user}
+       FOR UPDATE
+    `;
+    if (!current || Number(current.generation) !== generation) return;
+    await tx`
+      UPDATE calendar_connections
+         SET connected=false,
+             generation=generation+1,
+             encrypted_tokens='',
+             scopes='',
+             sync_token=NULL,
+             channel_id=NULL,
+             channel_token=NULL,
+             channel_message=NULL,
+             resource_id=NULL,
+             channel_expires_at=NULL,
+             pending_channel_id=NULL,
+             pending_channel_token=NULL,
+             pending_channel_message=NULL,
+             pending_resource_id=NULL,
+             pending_channel_expires_at=NULL,
+             inbound_job_id=NULL,
+             outbound_job_id=NULL,
+             watch_job_id=NULL,
+             next_reconcile_at=NULL,
+             oauth_lock_token=NULL,
+             oauth_lock_expires_at=NULL,
+             error=NULL
+       WHERE user_id=${user}
+         AND connected
+         AND generation=${generation}
+    `;
+    await tx`
+      UPDATE sync_jobs
+         SET status='failed',
+             error='Calendar disconnected',
+             locked_at=NULL
+       WHERE user_id=${user}
+         AND status IN ('pending','running')
+    `;
+  });
 }
 export async function primaryBusy(
   user: string,
