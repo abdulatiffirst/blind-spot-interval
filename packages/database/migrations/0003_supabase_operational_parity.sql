@@ -241,7 +241,7 @@ ALTER TABLE public.mcp_actions
   ADD COLUMN IF NOT EXISTS approval_expires_at timestamptz,
   ADD COLUMN IF NOT EXISTS execution_mode text;
 
-DROP INDEX IF EXISTS public.mcp_actions_user_id_client_id_idempotency_key_key;
+ALTER TABLE public.mcp_actions DROP CONSTRAINT IF EXISTS mcp_actions_user_id_client_id_idempotency_key_key;
 CREATE UNIQUE INDEX IF NOT EXISTS mcp_actions_user_client_action_idempotency_key
   ON public.mcp_actions(user_id, client_id, action_type, idempotency_key);
 
