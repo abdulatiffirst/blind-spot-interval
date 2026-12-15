@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { isNewerChannelMessage } from "../apps/api/src/google.ts";
+import { eventDescription, isNewerChannelMessage } from "../apps/api/src/google.ts";
 
 describe("Google Calendar watch message sequencing", () => {
+  it("links a Calendar event to its topic, not its review-schedule row", () => {
+    const description = eventDescription(
+      {
+        id: "schedule-row-id",
+        topic_id: "topic-id",
+        title: "Business strategy",
+        importance: 4,
+      },
+      [{ text: "https://example.com/resource" }],
+      ["business"],
+    );
+    expect(description).toContain("review=topic-id");
+    expect(description).not.toContain("review=schedule-row-id");
+  });
+
   it("accepts the first positive message number", () => {
     expect(isNewerChannelMessage(null, "1")).toBe(true);
   });
