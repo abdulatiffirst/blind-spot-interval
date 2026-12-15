@@ -812,14 +812,18 @@ export async function disconnect(user: string) {
   if (!connection || !connection.connected) return;
   const generation = Number(connection.generation);
 
-  if (connection.channel_id && connection.resource_id) {
+  for (const channel of [
+    { id: connection.channel_id, resourceId: connection.resource_id },
+    {
+      id: connection.pending_channel_id,
+      resourceId: connection.pending_resource_id,
+    },
+  ]) {
+    if (!channel.id || !channel.resourceId) continue;
     try {
       await google(user, "channels/stop", {
         method: "POST",
-        body: {
-          id: connection.channel_id,
-          resourceId: connection.resource_id,
-        },
+        body: { id: channel.id, resourceId: channel.resourceId },
       }, generation);
     } catch {
       // Local disconnection must still complete if Google's stop endpoint fails.
@@ -827,8 +831,13 @@ export async function disconnect(user: string) {
   }
 
   try {
-    const tokens = connection.encrypted_tokens
-      ? decrypt(connection.encrypted_tokens)
+    const [latest] = await sql`
+      SELECT encrypted_tokens
+        FROM calendar_connections
+       WHERE user_id=${user} AND connected AND generation=${generation}
+    `;
+    const tokens = latest?.encrypted_tokens
+      ? decrypt(latest.encrypted_tokens)
       : null;
     if (tokens?.refresh_token) {
       await fetch("https://oauth2.googleapis.com/revoke", {
