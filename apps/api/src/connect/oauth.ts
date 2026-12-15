@@ -354,7 +354,34 @@ export function oauth(settings: Config) {
   async function lookupClient(id: string) {
     if (!clientId.safeParse(id).success) return;
     const provisioned = configured.get(id);
-    if (provisioned) return { info: provisioned, secretHash: undefined };
+    if (provisioned) {
+      // Static clients also need a database row because grants reference
+      // mcp_clients.client_id through a foreign key.
+      await sql`
+        insert into mcp_clients(
+          client_id,client_name,redirect_uris,grant_types,response_types,
+          token_endpoint_auth_method,metadata,expires_at
+        ) values(
+          ${provisioned.client_id},
+          ${provisioned.client_name},
+          ${sql.array(provisioned.redirect_uris, 1009)},
+          ${sql.array(["authorization_code", "refresh_token"], 1009)},
+          ${sql.array(["code"], 1009)},
+          'none',
+          ${sql.json({ static: true })},
+          null
+        )
+        on conflict(client_id) do update set
+          client_name=excluded.client_name,
+          redirect_uris=excluded.redirect_uris,
+          grant_types=excluded.grant_types,
+          response_types=excluded.response_types,
+          token_endpoint_auth_method='none',
+          metadata=excluded.metadata,
+          expires_at=null
+      `;
+      return { info: provisioned, secretHash: undefined };
+    }
     if (!registrationEnabled) return;
     const [row] = await sql`
       select client_id,client_name,redirect_uris,token_endpoint_auth_method,
