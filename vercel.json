@@ -10,7 +10,7 @@
       "regions": [
         "fra1"
       ],
-      "includeFiles": "apps/**,packages/**"
+      "includeFiles": "{apps,packages}/**"
     }
   },
   "rewrites": [
