@@ -1,0 +1,90 @@
+name: Supabase migration verification
+
+on:
+  push:
+    branches:
+      - supabase-migration
+    paths:
+      - "packages/database/**"
+      - "packages/shared/**"
+      - "packages/calendar-scheduler/**"
+      - "packages/memory-engine/**"
+      - "apps/**"
+      - "functions/**"
+      - "scripts/**"
+      - "tests/**"
+      - "supabase/migrations/**"
+      - "vercel.json"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - ".github/workflows/supabase-migration-typecheck.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "packages/database/**"
+      - "packages/shared/**"
+      - "packages/calendar-scheduler/**"
+      - "packages/memory-engine/**"
+      - "apps/**"
+      - "functions/**"
+      - "scripts/**"
+      - "tests/**"
+      - "supabase/migrations/**"
+      - "vercel.json"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - ".github/workflows/supabase-migration-typecheck.yml"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: ci-public-placeholder
+      BLIND_SPOT_CONNECT_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Trace vulnerable dependency paths before remediation
+        run: npm ls cross-spawn websocket-driver tar --all
+        continue-on-error: true
+      - name: Apply non-breaking dependency security fixes
+        run: npm audit fix
+        continue-on-error: true
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run build:supabase
+      - name: Verify MCP-enabled Supabase build
+        run: npm run build:supabase
+        env:
+          BLIND_SPOT_CONNECT_ENABLED: "true"
+          BLIND_SPOT_CONNECT_WRITES: "true"
+          BLIND_SPOT_CONNECT_ORIGIN: https://blind-spot-ci.example
+          BLIND_SPOT_CONNECT_REGISTRATION_REDIRECTS: '["https://client-ci.example/callback"]'
+      - name: Commit compatible dependency updates
+        if: success() && github.event_name == 'push'
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "chore(deps): apply non-breaking security updates"
+            git fetch origin supabase-migration
+            git rebase origin/supabase-migration
+            git push origin HEAD:supabase-migration
+          fi

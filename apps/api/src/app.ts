@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
@@ -15,11 +16,17 @@ import { schedule } from "../../../packages/calendar-scheduler/src/index.ts";
 import * as service from "./service.ts";
 import * as google from "./google.ts";
 import { appOrigin, hash, random } from "./security.ts";
+import { verifyOwnerAccessToken } from "./supabase-auth.ts";
+import { connectApp } from "./connect/app.ts";
+import { runOnce } from "../../worker/src/runOnce.ts";
+import { requestDeletion } from "./account-deletion.ts";
+import { registerPushRoutes, syncPushTimezone } from "./push.ts";
 import { DateTime } from "luxon";
 declare module "fastify" {
   interface FastifyRequest {
     userId: string;
     csrf: string;
+    authTime: number;
   }
 }
 export async function buildApp() {
@@ -37,6 +44,13 @@ export async function buildApp() {
   await app.register(cookie);
   await app.register(helmet);
   await app.register(rateLimit, { max: 150, timeWindow: "1 minute" });
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string" },
+    (_req, body, done) => {
+      done(null, Object.fromEntries(new URLSearchParams(body as string)));
+    },
+  );
   app.setErrorHandler((e: any, _req, reply) => {
     if (e instanceof z.ZodError)
       return reply
@@ -51,25 +65,68 @@ export async function buildApp() {
   });
   app.addHook("onRequest", async (req, reply) => {
     const path = req.url.split("?")[0];
+    if (path === "/api/worker") {
+      const expected = process.env.WORKER_SECRET;
+      if (!expected)
+        return reply.code(503).send({ error: "Worker is not configured" });
+      const header = req.headers.authorization;
+      const received = Buffer.from(
+        header?.startsWith("Bearer ") ? header.slice(7) : "",
+      );
+      const secret = Buffer.from(expected);
+      if (
+        received.length !== secret.length ||
+        !timingSafeEqual(received, secret)
+      )
+        return reply.code(401).send({ error: "Unauthorized" });
+      return;
+    }
     if (
       path === "/health" ||
-      path.startsWith("/api/v1/auth/google/") ||
-      path === "/api/v1/webhooks/google-calendar"
+      path === "/api/v1/webhooks/google-calendar" ||
+      path === "/api/v1/calendar/callback" ||
+      path === "/api/mcp" ||
+      ["/authorize", "/token", "/revoke", "/register"].includes(path) ||
+      path.startsWith("/.well-known/oauth-")
     )
       return;
-    const session = req.cookies.bs_session;
-    if (!session) return reply.code(401).send({ error: "Sign in to continue" });
-    const [row] =
-      await sql`SELECT user_id,csrf FROM sessions WHERE id=${hash(session)} AND expires_at>now()`;
-    if (!row) return reply.code(401).send({ error: "Session expired" });
-    req.userId = row.user_id;
-    req.csrf = row.csrf;
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      (req.headers["x-csrf-token"] !== row.csrf ||
-        req.headers.origin !== appOrigin())
-    )
-      return reply.code(403).send({ error: "CSRF validation failed" });
+
+    if (process.env.AUTH_MODE !== "supabase") {
+      if (path.startsWith("/api/v1/auth/google/")) return;
+      const session = req.cookies.bs_session;
+      if (!session)
+        return reply.code(401).send({ error: "Sign in to continue" });
+      const [row] =
+        await sql`SELECT user_id,csrf FROM sessions WHERE id=${hash(session)} AND expires_at>now()`;
+      if (!row)
+        return reply.code(401).send({ error: "Session expired" });
+      req.userId = row.user_id;
+      req.csrf = row.csrf;
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        (req.headers["x-csrf-token"] !== row.csrf ||
+          req.headers.origin !== appOrigin())
+      )
+        return reply.code(403).send({ error: "CSRF validation failed" });
+      return;
+    }
+
+    try {
+      const owner = await verifyOwnerAccessToken(req.headers.authorization);
+      req.userId = owner.userId;
+      req.csrf = "";
+      req.authTime = owner.authTime;
+    } catch (error) {
+      const status =
+        typeof error === "object" && error && "statusCode" in error
+          ? Number((error as { statusCode: number }).statusCode)
+          : 401;
+      if (status >= 500)
+        return reply.code(status).send({ error: "Authentication is not configured" });
+      return reply
+        .code(status === 403 ? 403 : 401)
+        .send({ error: status === 403 ? "This account is not authorized" : "Sign in to continue" });
+    }
   });
   app.addHook("preValidation", async (req) => {
     const p = req.params as any;
@@ -80,7 +137,35 @@ export async function buildApp() {
     await sql`SELECT 1`;
     return { status: "ok" };
   });
+  app.post("/api/worker", async () => runOnce(1));
+  const forwardConnect = (req: any, reply: any) => {
+    const raw = req.raw as typeof req.raw & {
+      body?: unknown;
+      bsiUserId?: string;
+    };
+    raw.body = req.body;
+    raw.bsiUserId = req.userId;
+    const handler = connectApp();
+    reply.hijack();
+    handler(raw as any, reply.raw as any);
+  };
+  for (const path of [
+    "/authorize",
+    "/token",
+    "/revoke",
+    "/register",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/*",
+    "/api/mcp",
+    "/api/v1/connect",
+    "/api/v1/connect/*",
+  ]) {
+    app.all(path, forwardConnect);
+  }
   app.get("/api/v1/auth/google/start", async (_req, reply) => {
+    if (process.env.AUTH_MODE === "supabase")
+      return reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" });
     const auth = await google.authorize("login");
     reply.setCookie("bs_oauth", auth.state, {
       path: "/api/v1",
@@ -92,17 +177,11 @@ export async function buildApp() {
     return reply.redirect(auth.url);
   });
   app.get("/api/v1/auth/google/callback", async (req, reply) => {
-    const q = z
-      .object({ code: z.string(), state: z.string() })
-      .parse(req.query);
-    const user = await google.finish(
-      "login",
-      q.code,
-      q.state,
-      req.cookies.bs_oauth,
-    );
-    const session = random(),
-      csrf = random();
+    if (process.env.AUTH_MODE === "supabase")
+      return reply.code(410).send({ error: "Use Supabase Auth for Google sign-in" });
+    const q = z.object({ code: z.string(), state: z.string() }).parse(req.query);
+    const user = await google.finish("login", q.code, q.state, req.cookies.bs_oauth);
+    const session = random(), csrf = random();
     await sql`INSERT INTO sessions(id,user_id,csrf,expires_at) VALUES(${hash(session)},${user!.id},${csrf},now()+interval '30 days')`;
     reply.clearCookie("bs_oauth", { path: "/api/v1" });
     reply.setCookie("bs_session", session, {
@@ -115,6 +194,7 @@ export async function buildApp() {
     return reply.redirect(appOrigin());
   });
   app.post("/api/v1/auth/logout", async (req, reply) => {
+    if (process.env.AUTH_MODE === "supabase") return { ok: true };
     await sql`DELETE FROM sessions WHERE id=${hash(req.cookies.bs_session!)}`;
     reply.clearCookie("bs_session", { path: "/" });
     return { ok: true };
@@ -134,7 +214,7 @@ export async function buildApp() {
   });
   app.patch("/api/v1/preferences", async (req) => {
     const input = preferencesInput.parse(req.body);
-    return sql.begin(async (tx) => {
+    const updated = await sql.begin(async (tx) => {
       await service.lock(tx, req.userId);
       const previous = await service.preferences(req.userId, tx);
       const p = {
@@ -153,6 +233,8 @@ export async function buildApp() {
       await service.enqueue(tx, req.userId);
       return p;
     });
+    await syncPushTimezone(req.userId);
+    return updated;
   });
   app.get("/api/v1/topics", async (req) => {
     const q = z
@@ -221,21 +303,28 @@ export async function buildApp() {
   });
   app.get("/api/v1/reviews/today", (req) => reviews(req.userId, true));
   app.get("/api/v1/reviews/upcoming", (req) => reviews(req.userId, false));
-  app.post("/api/v1/reviews/:scheduleId/complete", (req) =>
-    service.complete(
+  app.post("/api/v1/reviews/:scheduleId/complete", async (req) => {
+    const busy = await google.primaryBusy(req.userId);
+    return service.complete(
       req.userId,
       (req.params as any).scheduleId,
       z.object({ rating }).parse(req.body).rating,
-    ),
-  );
-  app.post("/api/v1/reviews/:scheduleId/correct", (req) =>
-    service.complete(
+      false,
+      undefined,
+      busy,
+    );
+  });
+  app.post("/api/v1/reviews/:scheduleId/correct", async (req) => {
+    const busy = await google.primaryBusy(req.userId);
+    return service.complete(
       req.userId,
       (req.params as any).scheduleId,
       z.object({ rating }).parse(req.body).rating,
       true,
-    ),
-  );
+      undefined,
+      busy,
+    );
+  });
   app.patch("/api/v1/reviews/:scheduleId/schedule", async (req) => {
     const q = z
       .object({
@@ -244,15 +333,32 @@ export async function buildApp() {
           .refine((v) => Date.parse(v) > Date.now(), "Choose a future time"),
       })
       .parse(req.body);
+    const scheduleId = (req.params as any).scheduleId;
+    const [current] = await sql`
+      select s.duration from review_schedules s
+      join topics t on t.id=s.topic_id
+      where s.id=${scheduleId} and t.user_id=${req.userId}
+    `;
+    if (!current) service.fail(404, "Review not found");
+    const external = await google.primaryBusy(req.userId, q.scheduledAt, current.duration);
     await service.reschedule(
       req.userId,
-      (req.params as any).scheduleId,
+      scheduleId,
       new Date(q.scheduledAt),
+      { external },
     );
     return { ok: true };
   });
   app.post("/api/v1/reviews/:scheduleId/reset-auto", async (req) => {
-    await service.reschedule(req.userId, (req.params as any).scheduleId);
+    const scheduleId = (req.params as any).scheduleId;
+    const [current] = await sql`
+      select s.duration from review_schedules s
+      join topics t on t.id=s.topic_id
+      where s.id=${scheduleId} and t.user_id=${req.userId}
+    `;
+    if (!current) service.fail(404, "Review not found");
+    const external = await google.primaryBusy(req.userId, undefined, current.duration);
+    await service.reschedule(req.userId, scheduleId, undefined, { external });
     return { ok: true };
   });
   app.get("/api/v1/schedule/preview", async (req) => {
@@ -280,6 +386,17 @@ export async function buildApp() {
       }),
     };
   });
+  app.get("/api/v1/calendar/connect-url", async (req, reply) => {
+    const auth = await google.authorize("calendar", req.userId);
+    reply.setCookie("bs_calendar_oauth", auth.state, {
+      path: "/api/v1",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 600,
+    });
+    return { url: auth.url };
+  });
   app.get("/api/v1/calendar/connect", async (req, reply) => {
     const auth = await google.authorize("calendar", req.userId);
     reply.setCookie("bs_calendar_oauth", auth.state, {
@@ -293,14 +410,22 @@ export async function buildApp() {
   });
   app.get("/api/v1/calendar/callback", async (req, reply) => {
     const q = z
-      .object({ code: z.string(), state: z.string() })
+      .object({
+        code: z.string().optional(),
+        state: z.string(),
+        error: z.string().optional(),
+      })
       .parse(req.query);
+    if (q.error || !q.code) {
+      await google.cancelAuthorization(q.state, req.cookies.bs_calendar_oauth);
+      reply.clearCookie("bs_calendar_oauth", { path: "/api/v1" });
+      return reply.redirect(appOrigin() + "/?section=Calendar");
+    }
     await google.finish(
       "calendar",
       q.code,
       q.state,
       req.cookies.bs_calendar_oauth,
-      req.userId,
     );
     reply.clearCookie("bs_calendar_oauth", { path: "/api/v1" });
     return reply.redirect(appOrigin() + "/?section=Calendar");
@@ -311,7 +436,7 @@ export async function buildApp() {
     return c ?? { connected: false };
   });
   app.post("/api/v1/calendar/disconnect", async (req) => {
-    await sql`UPDATE calendar_connections SET connected=false,encrypted_tokens='',channel_token=null WHERE user_id=${req.userId}`;
+    await google.disconnect(req.userId);
     return { ok: true };
   });
   app.post("/api/v1/calendar/resync", async (req) => {
@@ -334,5 +459,11 @@ export async function buildApp() {
     await service.enqueue(sql, c.user_id, "inbound", `webhook:${id}:${number}`);
     return reply.code(204).send();
   });
+  app.post("/api/v1/account/delete", async (req) => {
+    z.object({ confirm: z.literal(true) }).parse(req.body);
+    await requestDeletion(req.userId, req.authTime ?? 0);
+    return { ok: true, status: "pending" };
+  });
+  registerPushRoutes(app);
   return app;
 }

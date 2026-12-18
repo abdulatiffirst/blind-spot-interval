@@ -6,7 +6,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  const legacy = (process.env.VITE_BACKEND ?? env.VITE_BACKEND) === "legacy";
+  const backend = process.env.VITE_BACKEND ?? env.VITE_BACKEND;
+  const legacy = backend === "legacy";
+  const supabase = backend === "supabase";
+  const apiTarget = legacy || supabase ? "http://127.0.0.1:3001" : null;
   const functionsProxy = {
     target: "http://127.0.0.1:5001",
     rewrite: (path: string) =>
@@ -24,7 +27,7 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml: {
           order: "post",
           handler(_html, { bundle }) {
-            if (legacy || !bundle) return;
+            if (legacy || supabase || !bundle) return;
             const auth = Object.values(bundle).find(
               (entry) =>
                 entry.type === "chunk" &&
@@ -79,11 +82,18 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       proxy: {
-        "/api": legacy ? "http://127.0.0.1:3001" : functionsProxy,
-        ...(!legacy && {
-          "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
-            functionsProxy,
-        }),
+        "/api": apiTarget ?? functionsProxy,
+        ...(supabase
+          ? {
+              "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
+                "http://127.0.0.1:3001",
+            }
+          : !legacy
+            ? {
+                "^/((authorize|token|revoke|register)([/?]|$)|\\.well-known/oauth-)":
+                  functionsProxy,
+              }
+            : {}),
       },
     },
     build: { outDir: "dist", emptyOutDir: true, manifest: true },

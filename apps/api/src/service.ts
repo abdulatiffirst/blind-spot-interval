@@ -23,6 +23,11 @@ import {
 } from "../../../packages/shared/src/index.ts";
 import type { TransactionSql } from "postgres";
 type Tx = TransactionSql;
+export type MutationGuard = (
+  tx: Tx,
+  result: any,
+  phase?: "before" | "after",
+) => Promise<void>;
 type TopicRecord = {
   id: string;
   user_id: string;
@@ -59,8 +64,15 @@ export async function enqueue(
   user: string,
   type = "outbound",
   key: string = crypto.randomUUID(),
+  generation?: number,
 ) {
-  await tx`INSERT INTO sync_jobs(user_id,type,idempotency_key) VALUES(${user},${type},${key}) ON CONFLICT DO NOTHING`;
+  let currentGeneration = generation;
+  if (currentGeneration === undefined) {
+    const [connection] =
+      await tx`SELECT generation FROM calendar_connections WHERE user_id=${user}`;
+    currentGeneration = Number(connection?.generation ?? 0);
+  }
+  await tx`INSERT INTO sync_jobs(user_id,type,idempotency_key,generation) VALUES(${user},${type},${key},${currentGeneration}) ON CONFLICT DO NOTHING`;
 }
 export async function owned(
   user: string,
@@ -246,8 +258,9 @@ export async function createTopic(
   input: TopicInput,
   idempotencyKey?: string,
   getExternal?: (manual?: string, duration?: number) => Promise<Busy[]>,
+  guard?: MutationGuard,
 ) {
-  if (idempotencyKey && getExternal) {
+  if (idempotencyKey && getExternal && !guard) {
     const [existing] =
       await sql`SELECT id FROM topics WHERE user_id=${user} AND idempotency_key=${idempotencyKey}`;
     if (existing) return details(user, existing.id);
@@ -256,11 +269,16 @@ export async function createTopic(
   let id = "";
   await sql.begin(async (tx) => {
     await lock(tx, user);
+    await guard?.(tx, null, "before");
     if (idempotencyKey) {
       const [existing] =
         await tx`SELECT id FROM topics WHERE user_id=${user} AND idempotency_key=${idempotencyKey}`;
       if (existing) {
         id = existing.id;
+        if (guard) {
+          const current = await details(user, id, tx);
+          await guard(tx, { topic: current, first: current.schedule }, "after");
+        }
         return;
       }
     }
@@ -272,7 +290,7 @@ export async function createTopic(
     await materials(tx, id, input.materials);
     await tags(tx, user, id, input.tags);
     await tx`INSERT INTO memory_states(topic_id,algorithm_version,parameters) VALUES(${id},${algorithmVersion},${tx.json(parameters)})`;
-    await makeSchedule(
+    const first = await makeSchedule(
       tx,
       user,
       topic,
@@ -284,6 +302,7 @@ export async function createTopic(
       },
     );
     await enqueue(tx, user);
+    await guard?.(tx, { topic, first }, "after");
   });
   return details(user, id);
 }
@@ -349,12 +368,18 @@ export async function archive(user: string, id: string, restore = false) {
     await enqueue(tx, user);
   });
 }
-export async function reschedule(user: string, id: string, at?: Date) {
+export async function reschedule(
+  user: string,
+  id: string,
+  at?: Date,
+  options: { external?: Busy[]; expectedStart?: string | null; guard?: MutationGuard } = {},
+) {
   await sql.begin(async (tx) => {
     await lock(tx, user);
     const [s] =
       await tx`SELECT s.*,t.user_id,t.importance FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE s.id=${id} AND t.user_id=${user} AND s.status='pending'`;
     if (!s) fail(404, "Pending review not found");
+    await options.guard?.(tx, { schedule: s }, "before");
     const p = await preferences(user, tx);
     const now = new Date();
     const result = schedule({
@@ -362,13 +387,18 @@ export async function reschedule(user: string, id: string, at?: Date) {
       now,
       duration: s.duration,
       preferences: p,
-      busy: await availability(user, tx, id),
+      busy: [...(await availability(user, tx, id)), ...(options.external ?? [])],
       manual: at,
       importance: s.importance,
       completedToday: at ? 0 : await completedReviewsToday(user, p, now, tx),
     });
+    verifyPreview(options.expectedStart, result.start);
     await tx`UPDATE review_schedules SET scheduled_at=${result.start},mode=${result.mode},adjustment_reason=${result.reason} WHERE id=${id}`;
     await enqueue(tx, user);
+    if (options.guard) {
+      const [updated] = await tx`SELECT * FROM review_schedules WHERE id=${id}`;
+      await options.guard(tx, updated, "after");
+    }
   });
 }
 export async function complete(
@@ -376,18 +406,23 @@ export async function complete(
   scheduleId: string,
   rating: number,
   correction = false,
+  guard?: MutationGuard,
+  external?: Busy[],
 ) {
   return sql.begin(async (tx) => {
     await lock(tx, user);
     const [s] =
       await tx`SELECT s.*,t.user_id,t.target_retention FROM review_schedules s JOIN topics t ON t.id=s.topic_id WHERE s.id=${scheduleId} AND t.user_id=${user}`;
     if (!s) fail(404, "Review not found");
+    await guard?.(tx, { schedule: s }, "before");
     const [existing] =
       await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
     if (existing && !correction) {
       const [pending] =
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
-      return { duplicate: true, review: existing, next: pending ?? null };
+      const duplicate = { duplicate: true, review: existing, next: pending ?? null };
+      await guard?.(tx, duplicate, "after");
+      return duplicate;
     }
     if (!existing && s.status !== "pending")
       fail(409, "Review is no longer pending");
@@ -407,8 +442,11 @@ export async function complete(
         fail(409, "Only the latest review can be corrected");
       const pending =
         await tx`SELECT * FROM review_schedules WHERE topic_id=${s.topic_id} AND status='pending'`;
-      if (existing.original_rating === rating && pending[0])
-        return { duplicate: true, review: existing, next: pending[0] };
+      if (existing.original_rating === rating && pending[0]) {
+        const duplicate = { duplicate: true, review: existing, next: pending[0] };
+        await guard?.(tx, duplicate, "after");
+        return duplicate;
+      }
       if (pending.some((v) => v.mode === "manual"))
         fail(
           409,
@@ -436,8 +474,12 @@ export async function complete(
     await tx`UPDATE memory_states SET card=${tx.json(result.card)},stability=${result.card.stability},difficulty=${result.card.difficulty},last_review_at=${now},review_count=review_count+${correction ? 0 : 1} WHERE topic_id=${s.topic_id}`;
     const next = await makeSchedule(tx, user, topic, result.ideal, {
       recovery: rating <= 2,
+      external,
     });
     await enqueue(tx, user);
-    return { duplicate: false, next };
+    const [review] = await tx`SELECT * FROM review_logs WHERE schedule_id=${scheduleId}`;
+    const completed = { duplicate: false, review, next };
+    await guard?.(tx, completed, "after");
+    return completed;
   });
 }

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "framework": "vite",
+  "buildCommand": "npm run build:supabase",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60,
+      "regions": [
+        "fra1"
+      ],
+      "includeFiles": "{apps,packages}/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api",
+      "destination": "/api/index?__bsi_path=/api"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__bsi_path=/api/:path*"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/index?__bsi_path=/.well-known/oauth-protected-resource/:path*"
+    },
+    {
+      "source": "/authorize",
+      "destination": "/api/index?__bsi_path=/authorize"
+    },
+    {
+      "source": "/token",
+      "destination": "/api/index?__bsi_path=/token"
+    },
+    {
+      "source": "/revoke",
+      "destination": "/api/index?__bsi_path=/revoke"
+    },
+    {
+      "source": "/register",
+      "destination": "/api/index?__bsi_path=/register"
+    },
+    {
+      "source": "/:path((?!api/|\\.well-known/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/api/mcp",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { Moon, Sun } from "lucide-react";
-import { usesFirebase } from "../auth-mode";
+import { usesFirebase, usesSupabase } from "../auth-mode";
 import { systemMessage, translate, useLanguage } from "../i18n";
 import type { useTheme } from "../useTheme";
 import { Landing } from "./Landing";
@@ -34,7 +34,7 @@ export function SignIn({
   );
   return (
     <Landing
-      connectGuide={usesFirebase}
+      connectGuide={usesFirebase || usesSupabase}
       theme={
         <button
           type="button"
@@ -47,7 +47,7 @@ export function SignIn({
         </button>
       }
       cta={
-        usesFirebase ? (
+        usesFirebase || usesSupabase ? (
           <button
             type="button"
             className="button primary"

@@ -1,4 +1,5 @@
-import { usesFirebase, authToken, logout } from "./firebase";
+import { usesFirebase, usesSupabase } from "./auth-mode";
+import { authToken, logout } from "./supabase-auth";
 import type { User } from "firebase/auth";
 let csrf = "";
 export const setCsrf = (value: string) => {
@@ -14,12 +15,12 @@ export async function api(
     idempotencyKey,
   }: { user?: User; signal?: AbortSignal; idempotencyKey?: string } = {},
 ) {
-  if (usesFirebase && path === "/auth/logout") {
+  if (usesSupabase && path === "/auth/logout") {
     await logout();
     return { ok: true };
   }
-  const token = usesFirebase ? await authToken(user) : null;
-  if (usesFirebase && !token)
+  const token = usesSupabase ? await authToken(user) : null;
+  if (usesSupabase && !token)
     throw Object.assign(new Error("Sign in to continue"), { status: 401 });
   const r = await fetch("/api/v1" + path, {
     method,
@@ -27,7 +28,7 @@ export async function api(
     credentials: "same-origin",
     headers: {
       ...(body === undefined ? {} : { "content-type": "application/json" }),
-      ...(usesFirebase
+      ...(usesSupabase
         ? { authorization: `Bearer ${token}` }
         : { "x-csrf-token": csrf }),
       ...(method === "POST"
@@ -45,10 +46,15 @@ export async function api(
 }
 
 export async function connectCalendar() {
+  if (usesSupabase) {
+    const result = await api("/calendar/connect-url");
+    location.assign(result.url);
+    return;
+  }
   if (!usesFirebase) {
     location.assign("/api/v1/calendar/connect");
     return;
   }
-  const result = await api("/calendar/connect");
+  const result = await api("/calendar/connect-url");
   location.assign(result.url);
 }
